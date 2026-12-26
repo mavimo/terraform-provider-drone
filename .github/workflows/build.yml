@@ -72,7 +72,7 @@ jobs:
       - name: Use go to auto-generate code
         run: go generate ./...
 
-      - name: Check that there are no difference in the genrated code
+      - name: Check that there are no differences in the generated code
         run: |
           git diff --compact-summary --exit-code || \
             (echo; echo "Unexpected difference in directories after code generation. Run 'go generate ./...' command and commit."; exit 1)
@@ -127,7 +127,7 @@ jobs:
     - name: Start the acceptance test stack
       run: make create-env
 
-    - name: Wait for healty services
+    - name: Wait for healthy services
       run: |
         sleep 60
         # FIXME
