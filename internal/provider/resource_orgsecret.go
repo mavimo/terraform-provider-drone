@@ -73,9 +73,7 @@ func resourceOrgSecretCreate(ctx context.Context, data *schema.ResourceData, met
 		return diag.FromErr(err)
 	}
 
-	readOrgSecret(data, namespace, secret)
-
-	return diag.Diagnostics{}
+	return readOrgSecret(data, namespace, secret)
 }
 
 func resourceOrgSecretRead(ctx context.Context, data *schema.ResourceData, meta interface{}) diag.Diagnostics {
@@ -91,8 +89,7 @@ func resourceOrgSecretRead(ctx context.Context, data *schema.ResourceData, meta 
 		return diag.Errorf("failed to read Drone Org Secret: %s/%s", namespace, name)
 	}
 
-	readOrgSecret(data, namespace, secret)
-	return nil
+	return readOrgSecret(data, namespace, secret)
 }
 
 func resourceOrgSecretUpdate(ctx context.Context, data *schema.ResourceData, meta interface{}) diag.Diagnostics {
@@ -108,10 +105,10 @@ func resourceOrgSecretUpdate(ctx context.Context, data *schema.ResourceData, met
 		return diag.FromErr(err)
 	}
 
-	data.Set("value", data.Get("value").(string))
-	readOrgSecret(data, namespace, secret)
-
-	return diag.Diagnostics{}
+	if err := data.Set("value", data.Get("value").(string)); err != nil {
+		return diag.FromErr(err)
+	}
+	return readOrgSecret(data, namespace, secret)
 }
 
 func resourceOrgSecretDelete(ctx context.Context, data *schema.ResourceData, meta interface{}) diag.Diagnostics {
@@ -156,9 +153,16 @@ func createOrgSecret(data *schema.ResourceData) (secret *drone.Secret) {
 	}
 }
 
-func readOrgSecret(data *schema.ResourceData, namespace string, secret *drone.Secret) {
+func readOrgSecret(data *schema.ResourceData, namespace string, secret *drone.Secret) diag.Diagnostics {
 	data.SetId(fmt.Sprintf("%s/%s", namespace, secret.Name))
-	data.Set("name", secret.Name)
-	data.Set("allow_on_pull_request", secret.PullRequest)
-	data.Set("allow_push_on_pull_request", secret.PullRequestPush)
+	if err := data.Set("name", secret.Name); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := data.Set("allow_on_pull_request", secret.PullRequest); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := data.Set("allow_push_on_pull_request", secret.PullRequestPush); err != nil {
+		return diag.FromErr(err)
+	}
+	return diag.Diagnostics{}
 }

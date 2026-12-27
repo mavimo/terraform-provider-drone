@@ -63,11 +63,21 @@ func dataSourceUserRead(ctx context.Context, d *schema.ResourceData, m interface
 		return diags
 	}
 
-	d.Set("active", user.Active)
-	d.Set("admin", user.Admin)
-	d.Set("email", user.Email)
-	d.Set("login", user.Login)
-	d.Set("machine", user.Machine)
+	if err := d.Set("active", user.Active); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("admin", user.Admin); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("email", user.Email); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("login", user.Login); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("machine", user.Machine); err != nil {
+		return diag.FromErr(err)
+	}
 
 	d.SetId(login)
 

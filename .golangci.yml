@@ -1,0 +1,26 @@
+version: "2"
+
+linters:
+  exclusions:
+    rules:
+      # version and commit are injected at build time via -ldflags in .goreleaser.yml
+      - path: ^main\.go$
+        linters:
+          - unused
+        text: "var (version|commit) is unused"
+
+      # Existing SDK v2 deprecations (Resource.Exists and TestCase.Providers) to be addressed in follow-up PRs
+      - linters:
+          - staticcheck
+        text: "^SA1019:"
+
+      # Existing style findings to be addressed separately
+      - path: ^internal/provider/utils/utils\.go$
+        linters:
+          - staticcheck
+        text: "^ST1005:"
+
+      - path: ^internal/provider/provider_test\.go$
+        linters:
+          - staticcheck
+        text: "^QF1011:"

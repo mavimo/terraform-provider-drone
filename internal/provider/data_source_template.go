@@ -53,7 +53,9 @@ func dataSourceTemplateRead(ctx context.Context, d *schema.ResourceData, m inter
 		return diags
 	}
 
-	d.Set("data", template.Data)
+	if err := d.Set("data", template.Data); err != nil {
+		return diag.FromErr(err)
+	}
 	d.SetId(fmt.Sprintf("%s/%s", namespace, name))
 
 	return diags

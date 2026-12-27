@@ -236,17 +236,39 @@ func readRepo(ctx context.Context, data *schema.ResourceData, repository *drone.
 
 	data.SetId(fmt.Sprintf("%s/%s", repository.Namespace, repository.Name))
 
-	data.Set("repository", fmt.Sprintf("%s/%s", repository.Namespace, repository.Name))
-	data.Set("trusted", repository.Trusted)
-	data.Set("protected", repository.Protected)
-	data.Set("timeout", repository.Timeout)
-	data.Set("visibility", repository.Visibility)
-	data.Set("configuration", repository.Config)
-	data.Set("cancel_pulls", repository.CancelPulls)
-	data.Set("cancel_push", repository.CancelPush)
-	data.Set("cancel_running", repository.CancelRunning)
-	data.Set("ignore_forks", repository.IgnoreForks)
-	data.Set("ignore_pulls", repository.IgnorePulls)
+	if err := data.Set("repository", fmt.Sprintf("%s/%s", repository.Namespace, repository.Name)); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := data.Set("trusted", repository.Trusted); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := data.Set("protected", repository.Protected); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := data.Set("timeout", repository.Timeout); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := data.Set("visibility", repository.Visibility); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := data.Set("configuration", repository.Config); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := data.Set("cancel_pulls", repository.CancelPulls); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := data.Set("cancel_push", repository.CancelPush); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := data.Set("cancel_running", repository.CancelRunning); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := data.Set("ignore_forks", repository.IgnoreForks); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := data.Set("ignore_pulls", repository.IgnorePulls); err != nil {
+		return diag.FromErr(err)
+	}
 
 	return diag.Diagnostics{}
 }

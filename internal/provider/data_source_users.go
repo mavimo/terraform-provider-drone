@@ -53,7 +53,9 @@ func dataSourceUsersRead(ctx context.Context, d *schema.ResourceData, m interfac
 	}
 
 	sort.Strings(logins)
-	d.Set("logins", logins)
+	if err := d.Set("logins", logins); err != nil {
+		return diag.FromErr(err)
+	}
 	d.SetId(utils.BuildChecksumID(id))
 
 	return diags
