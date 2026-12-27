@@ -217,7 +217,7 @@ func (r *SecretResource) Delete(ctx context.Context, req resource.DeleteRequest,
 		return
 	}
 
-	if err := r.client.SecretDelete(owner, repo, name); err != nil {
+	if err := r.client.SecretDelete(owner, repo, name); err != nil && !isNotFoundError(err) {
 		resp.Diagnostics.AddError("Failed to Delete Drone Secret", err.Error())
 		return
 	}

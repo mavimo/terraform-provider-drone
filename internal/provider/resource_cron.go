@@ -76,7 +76,7 @@ func (r *CronResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				Optional:            true,
 				Computed:            true,
 				Default:             stringdefault.StaticString("master"),
-				MarkdownDescription: "The branch to run this cron job on.",
+				MarkdownDescription: "The branch to run this cron job on. Defaults to `master`.",
 			},
 			"name": schema.StringAttribute{
 				Required:            true,
@@ -89,7 +89,7 @@ func (r *CronResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				Optional:            true,
 				Computed:            true,
 				Default:             stringdefault.StaticString("@monthly"),
-				MarkdownDescription: "The cron interval. Allowed values are `@daily`, `@weekly`, `@monthly`, and `@yearly`.",
+				MarkdownDescription: "The cron interval. Allowed values are `@daily`, `@weekly`, `@monthly`, and `@yearly`. Defaults to `@monthly`.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
@@ -235,7 +235,7 @@ func (r *CronResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 		return
 	}
 
-	if err := r.client.CronDelete(owner, repo, data.Name.ValueString()); err != nil {
+	if err := r.client.CronDelete(owner, repo, data.Name.ValueString()); err != nil && !isNotFoundError(err) {
 		resp.Diagnostics.AddError("Failed to Delete Drone Cron", err.Error())
 		return
 	}

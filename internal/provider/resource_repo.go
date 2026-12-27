@@ -77,7 +77,7 @@ func (r *RepoResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				Optional:            true,
 				Computed:            true,
 				Default:             stringdefault.StaticString(".drone.yml"),
-				MarkdownDescription: "Drone Configuration file",
+				MarkdownDescription: "Drone Configuration file Defaults to `.drone.yml`.",
 			},
 			"ignore_forks": schema.BoolAttribute{
 				Optional:            true,
@@ -111,7 +111,7 @@ func (r *RepoResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				Optional:            true,
 				Computed:            true,
 				Default:             int64default.StaticInt64(60),
-				MarkdownDescription: "Build execution timeout in minutes",
+				MarkdownDescription: "Build execution timeout in minutes Defaults to `60`.",
 			},
 			"trusted": schema.BoolAttribute{
 				Optional:            true,
@@ -123,7 +123,7 @@ func (r *RepoResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				Optional:            true,
 				Computed:            true,
 				Default:             stringdefault.StaticString("private"),
-				MarkdownDescription: "Repository visibility",
+				MarkdownDescription: "Repository visibility Defaults to `private`.",
 			},
 			"id": schema.StringAttribute{
 				Computed:            true,

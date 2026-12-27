@@ -204,7 +204,7 @@ func (r *OrgSecretResource) Delete(ctx context.Context, req resource.DeleteReque
 		return
 	}
 
-	if err := r.client.OrgSecretDelete(namespace, name); err != nil {
+	if err := r.client.OrgSecretDelete(namespace, name); err != nil && !isNotFoundError(err) {
 		resp.Diagnostics.AddError("Failed to Delete Drone Org Secret", err.Error())
 		return
 	}

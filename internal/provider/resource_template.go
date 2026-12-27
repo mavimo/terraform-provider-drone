@@ -188,7 +188,7 @@ func (r *TemplateResource) Delete(ctx context.Context, req resource.DeleteReques
 		return
 	}
 
-	if err := r.client.TemplateDelete(namespace, name); err != nil {
+	if err := r.client.TemplateDelete(namespace, name); err != nil && !isNotFoundError(err) {
 		resp.Diagnostics.AddError("Failed to Delete Drone Template", err.Error())
 		return
 	}

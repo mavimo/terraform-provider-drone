@@ -64,7 +64,7 @@ func (r *UserResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				Optional:            true,
 				Computed:            true,
 				Default:             booldefault.StaticBool(false),
-				MarkdownDescription: "Is the user a machine?",
+				MarkdownDescription: "Is the user a machine? Defaults to `false`.",
 			},
 			"token": schema.StringAttribute{
 				Computed:            true,
@@ -188,7 +188,7 @@ func (r *UserResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 		return
 	}
 
-	if err := r.client.UserDelete(data.ID.ValueString()); err != nil {
+	if err := r.client.UserDelete(data.ID.ValueString()); err != nil && !isNotFoundError(err) {
 		resp.Diagnostics.AddError("Failed to Delete Drone User", err.Error())
 		return
 	}
@@ -206,5 +206,7 @@ func setUserState(data *UserResourceModel, user *drone.User) {
 	data.Admin = types.BoolValue(user.Admin)
 	if user.Token != "" {
 		data.Token = types.StringValue(user.Token)
+	} else if data.Token.IsUnknown() {
+		data.Token = types.StringNull()
 	}
 }
