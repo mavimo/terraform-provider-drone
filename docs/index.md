@@ -29,4 +29,4 @@ provider "drone" {
 ### Required
 
 - `server` (String) The Drone servers url, It must be provided, but can also be sourced from the `DRONE_SERVER` environment variable.
-- `token` (String) The Drone servers api token, It must be provided, but can also be sourced from the `DRONE_TOKEN` environment variable.
+- `token` (String, Sensitive) The Drone servers api token, It must be provided, but can also be sourced from the `DRONE_TOKEN` environment variable.
