@@ -80,7 +80,6 @@ func resourceCron() *schema.Resource {
 		ReadContext:   resourceCronRead,
 		UpdateContext: resourceCronUpdate,
 		DeleteContext: resourceCronDelete,
-		Exists:        resourceCronExists,
 	}
 }
 
@@ -113,7 +112,15 @@ func resourceCronRead(ctx context.Context, data *schema.ResourceData, meta inter
 	cronName := data.Get("name").(string)
 	cron, err := client.Cron(owner, repo, cronName)
 	if err != nil {
+		if isNotFoundError(err) {
+			data.SetId("")
+			return diag.Diagnostics{}
+		}
 		return diag.Errorf("failed to read Drone Cron: %s/%s/%s", owner, repo, cronName)
+	}
+	if cron == nil || cron.Name != cronName {
+		data.SetId("")
+		return diag.Diagnostics{}
 	}
 
 	return readCron(data, cron, owner, repo, err)
@@ -149,24 +156,6 @@ func resourceCronDelete(ctx context.Context, data *schema.ResourceData, meta int
 	}
 
 	return diag.Diagnostics{}
-}
-
-func resourceCronExists(data *schema.ResourceData, meta interface{}) (bool, error) {
-	client := meta.(drone.Client)
-
-	owner, repo, err := utils.ParseRepo(data.Get("repository").(string))
-
-	if err != nil {
-		return false, err
-	}
-	cronName := data.Get("name").(string)
-	cron, err := client.Cron(owner, repo, cronName)
-	if err != nil {
-		return false, fmt.Errorf("failed to read Drone Cron: %s/%s/%s", owner, repo, cronName)
-	}
-
-	exists := cron.Name == cronName
-	return exists, err
 }
 
 func createCron(data *schema.ResourceData) (repository *drone.Cron) {

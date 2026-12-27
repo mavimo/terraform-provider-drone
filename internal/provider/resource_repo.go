@@ -94,7 +94,6 @@ func resourceRepo() *schema.Resource {
 		ReadContext:   resourceRepoRead,
 		UpdateContext: resourceRepoUpdate,
 		DeleteContext: resourceRepoDelete,
-		Exists:        resourceRepoExists,
 	}
 }
 
@@ -144,7 +143,15 @@ func resourceRepoRead(ctx context.Context, data *schema.ResourceData, meta inter
 
 	repository, err := client.Repo(owner, repo)
 	if err != nil {
+		if isNotFoundError(err) {
+			data.SetId("")
+			return diag.Diagnostics{}
+		}
 		return diag.Errorf("failed to read Drone Repo: %s/%s", owner, repo)
+	}
+	if repository == nil || repository.Namespace != owner || repository.Name != repo {
+		data.SetId("")
+		return diag.Diagnostics{}
 	}
 
 	return readRepo(ctx, data, repository, err)
@@ -180,25 +187,6 @@ func resourceRepoDelete(ctx context.Context, data *schema.ResourceData, meta int
 	}
 
 	return diag.Diagnostics{}
-}
-
-func resourceRepoExists(data *schema.ResourceData, meta interface{}) (bool, error) {
-	client := meta.(drone.Client)
-
-	owner, repo, err := utils.ParseRepo(data.Id())
-
-	if err != nil {
-		return false, err
-	}
-
-	repository, err := client.Repo(owner, repo)
-	if err != nil {
-		return false, fmt.Errorf("failed to read Drone Repo: %s/%s", owner, repo)
-	}
-
-	exists := (repository.Namespace == owner) && (repository.Name == repo)
-
-	return exists, err
 }
 
 func createRepo(ctx context.Context, data *schema.ResourceData) (repository *drone.RepoPatch) {

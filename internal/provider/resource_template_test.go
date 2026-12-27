@@ -72,6 +72,18 @@ func TestAccDroneTemplateResource(t *testing.T) {
 					),
 				),
 			},
+			{
+				Config: testTemplateConfigBasic(
+					"foo",
+					"baz.starlark",
+					"lorem: ipsum",
+				),
+				ExpectNonEmptyPlan: true,
+				Check: func(s *terraform.State) error {
+					client := testProvider.Meta().(drone.Client)
+					return client.TemplateDelete("foo", "baz.starlark")
+				},
+			},
 		},
 	})
 }

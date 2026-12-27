@@ -64,7 +64,6 @@ func resourceSecret() *schema.Resource {
 		ReadContext:   resourceSecretRead,
 		UpdateContext: resourceSecretUpdate,
 		DeleteContext: resourceSecretDelete,
-		Exists:        resourceSecretExists,
 	}
 }
 
@@ -97,7 +96,15 @@ func resourceSecretRead(ctx context.Context, data *schema.ResourceData, meta int
 
 	secret, err := client.Secret(owner, repo, name)
 	if err != nil {
+		if isNotFoundError(err) {
+			data.SetId("")
+			return diag.Diagnostics{}
+		}
 		return diag.Errorf("failed to read Drone Secret: %s/%s/%s", owner, repo, name)
+	}
+	if secret == nil || secret.Name != name {
+		data.SetId("")
+		return diag.Diagnostics{}
 	}
 
 	return readSecret(ctx, data, owner, repo, secret, err)
@@ -137,25 +144,6 @@ func resourceSecretDelete(ctx context.Context, data *schema.ResourceData, meta i
 	}
 
 	return diag.Diagnostics{}
-}
-
-func resourceSecretExists(data *schema.ResourceData, meta interface{}) (bool, error) {
-	client := meta.(drone.Client)
-
-	owner, repo, name, err := utils.ParseId(data.Id(), "secret_password")
-
-	if err != nil {
-		return false, err
-	}
-
-	secret, err := client.Secret(owner, repo, name)
-	if err != nil {
-		return false, fmt.Errorf("failed to read Drone Secret: %s/%s/%s", owner, repo, name)
-	}
-
-	exists := secret.Name == name
-
-	return exists, err
 }
 
 func createSecret(data *schema.ResourceData) (secret *drone.Secret) {

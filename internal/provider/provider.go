@@ -98,3 +98,7 @@ func providerConfigureFunc(ctx context.Context, data *schema.ResourceData) (inte
 
 	return client, diag.Diagnostics{}
 }
+
+func isNotFoundError(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "client error 404")
+}
