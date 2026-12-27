@@ -19,8 +19,3 @@ linters:
         linters:
           - staticcheck
         text: "^ST1005:"
-
-      - path: ^internal/provider/provider_test\.go$
-        linters:
-          - staticcheck
-        text: "^QF1011:"
