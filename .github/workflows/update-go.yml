@@ -1,0 +1,47 @@
+name: Update Go
+
+on:
+  schedule:
+    - cron: '0 8 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update-go:
+    name: Update Go version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check latest Go patch release
+        id: check
+        run: |
+          set -euo pipefail
+          CURRENT=$(awk '/^go / {print $2; exit}' go.mod)
+          LATEST=$(curl -fsSL 'https://go.dev/VERSION?m=text' | head -n1 | sed 's/^go//')
+
+          echo "current=${CURRENT}" >> "$GITHUB_OUTPUT"
+          echo "latest=${LATEST}" >> "$GITHUB_OUTPUT"
+
+          if [ "$CURRENT" != "$LATEST" ] && [ "$(printf '%s\n%s\n' "$CURRENT" "$LATEST" | sort -V | tail -n1)" = "$LATEST" ]; then
+            echo "update=true" >> "$GITHUB_OUTPUT"
+            awk -v ver="$LATEST" '/^go / && !done { print "go " ver; done=1; next } { print }' go.mod > go.mod.tmp
+            mv go.mod.tmp go.mod
+          else
+            echo "update=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create Pull Request
+        if: steps.check.outputs.update == 'true'
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        with:
+          branch: chore/update-go
+          delete-branch: true
+          commit-message: "chore: bump Go version to ${{ steps.check.outputs.latest }}"
+          title: "chore: bump Go version to ${{ steps.check.outputs.latest }}"
+          body: "Automated PR updating the Go version in `go.mod` from `${{ steps.check.outputs.current }}` to `${{ steps.check.outputs.latest }}`."
