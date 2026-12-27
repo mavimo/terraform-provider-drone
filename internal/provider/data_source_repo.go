@@ -3,143 +3,159 @@ package drone
 import (
 	"context"
 	"fmt"
-	"regexp"
 
 	"github.com/drone/drone-go/drone"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/mavimo/terraform-provider-drone/internal/provider/utils"
 )
 
-func dataSourceRepo() *schema.Resource {
-	return &schema.Resource{
-		Description: "Data source for retrieving a Drone repository",
-		ReadContext: dataSourceRepoRead,
-		Schema: map[string]*schema.Schema{
-			"cancel_pulls": {
-				Type:        schema.TypeBool,
-				Computed:    true,
-				Description: "Automatically cancel pending pull request builds",
+var (
+	_ datasource.DataSource              = &RepoDataSource{}
+	_ datasource.DataSourceWithConfigure = &RepoDataSource{}
+)
+
+type RepoDataSource struct {
+	client drone.Client
+}
+
+type RepoDataSourceModel struct {
+	ID            types.String `tfsdk:"id"`
+	CancelPulls   types.Bool   `tfsdk:"cancel_pulls"`
+	CancelPush    types.Bool   `tfsdk:"cancel_push"`
+	CancelRunning types.Bool   `tfsdk:"cancel_running"`
+	Configuration types.String `tfsdk:"configuration"`
+	IgnoreForks   types.Bool   `tfsdk:"ignore_forks"`
+	IgnorePulls   types.Bool   `tfsdk:"ignore_pulls"`
+	Protected     types.Bool   `tfsdk:"protected"`
+	Repository    types.String `tfsdk:"repository"`
+	Timeout       types.Int64  `tfsdk:"timeout"`
+	Trusted       types.Bool   `tfsdk:"trusted"`
+	Visibility    types.String `tfsdk:"visibility"`
+}
+
+func NewRepoDataSource() datasource.DataSource {
+	return &RepoDataSource{}
+}
+
+func (d *RepoDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_repo"
+}
+
+func (d *RepoDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		MarkdownDescription: "Data source for retrieving a Drone repository",
+		Attributes: map[string]schema.Attribute{
+			"cancel_pulls": schema.BoolAttribute{
+				Computed:            true,
+				MarkdownDescription: "Automatically cancel pending pull request builds",
 			},
-			"cancel_push": {
-				Type:        schema.TypeBool,
-				Computed:    true,
-				Description: "Automatically cancel pending push builds",
+			"cancel_push": schema.BoolAttribute{
+				Computed:            true,
+				MarkdownDescription: "Automatically cancel pending push builds",
 			},
-			"cancel_running": {
-				Type:        schema.TypeBool,
-				Computed:    true,
-				Description: "Automatically cancel running builds if newer commit pushed",
+			"cancel_running": schema.BoolAttribute{
+				Computed:            true,
+				MarkdownDescription: "Automatically cancel running builds if newer commit pushed",
 			},
-			"configuration": {
-				Type:        schema.TypeString,
-				Computed:    true,
-				Description: "Drone Configuration file",
+			"configuration": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "Drone Configuration file",
 			},
-			"ignore_forks": {
-				Type:        schema.TypeBool,
-				Computed:    true,
-				Description: "Disable build for pull requests",
+			"ignore_forks": schema.BoolAttribute{
+				Computed:            true,
+				MarkdownDescription: "Disable build for pull requests",
 			},
-			"ignore_pulls": {
-				Type:        schema.TypeBool,
-				Computed:    true,
-				Description: "Disable build for forks",
+			"ignore_pulls": schema.BoolAttribute{
+				Computed:            true,
+				MarkdownDescription: "Disable build for forks",
 			},
-			"protected": {
-				Type:        schema.TypeBool,
-				Computed:    true,
-				Description: "Repository is protected",
+			"protected": schema.BoolAttribute{
+				Computed:            true,
+				MarkdownDescription: "Repository is protected",
 			},
-			"repository": {
-				Type:        schema.TypeString,
-				Required:    true,
-				Description: "Repository name",
-				ValidateFunc: validation.StringMatch(
-					regexp.MustCompile("^[^/ ]+/[^/ ]+$"),
-					"Invalid repository (e.g. octocat/hello-world)",
-				),
+			"repository": schema.StringAttribute{
+				Required:            true,
+				MarkdownDescription: "Repository name",
+				Validators: []validator.String{
+					repoSlugValidator(),
+				},
 			},
-			"timeout": {
-				Type:        schema.TypeInt,
-				Computed:    true,
-				Description: "Build execution timeout in minutes",
+			"timeout": schema.Int64Attribute{
+				Computed:            true,
+				MarkdownDescription: "Build execution timeout in minutes",
 			},
-			"trusted": {
-				Type:        schema.TypeBool,
-				Computed:    true,
-				Description: "Repository is trusted",
+			"trusted": schema.BoolAttribute{
+				Computed:            true,
+				MarkdownDescription: "Repository is trusted",
 			},
-			"visibility": {
-				Type:        schema.TypeString,
-				Computed:    true,
-				Description: "Repository visibility",
+			"visibility": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "Repository visibility",
+			},
+			"id": schema.StringAttribute{
+				Computed: true,
 			},
 		},
 	}
 }
 
-func dataSourceRepoRead(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
-	client := m.(drone.Client)
-
-	// Warning or errors can be collected in a slice type
-	var diags diag.Diagnostics
-
-	// Refresh repository list
-	if _, err := client.RepoListSync(); err != nil {
-		return diag.FromErr(err)
+func (d *RepoDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
+	if req.ProviderData == nil {
+		return
 	}
 
-	repository := d.Get("repository").(string)
+	client, ok := req.ProviderData.(drone.Client)
+	if !ok {
+		resp.Diagnostics.AddError("Unexpected Data Source Configure Type", fmt.Sprintf("Expected drone.Client, got: %T.", req.ProviderData))
+		return
+	}
+
+	d.client = client
+}
+
+func (d *RepoDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
+	var data RepoDataSourceModel
+
+	resp.Diagnostics.Append(req.Config.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if _, err := d.client.RepoListSync(); err != nil {
+		resp.Diagnostics.AddError("Failed to Sync Repositories", err.Error())
+		return
+	}
+
+	repository := data.Repository.ValueString()
 	owner, name, err := utils.ParseRepo(repository)
 	if err != nil {
-		return diag.FromErr(err)
+		resp.Diagnostics.AddError("Invalid Repository", err.Error())
+		return
 	}
 
-	repo, err := client.Repo(owner, name)
+	repo, err := d.client.Repo(owner, name)
 	if err != nil {
-		diags = append(diags, diag.Diagnostic{
-			Severity: diag.Error,
-			Summary:  fmt.Sprintf("Failed to read repo %s", repository),
-			Detail:   err.Error(),
-		})
-
-		return diags
+		resp.Diagnostics.AddError(
+			fmt.Sprintf("Failed to read repo %s", repository),
+			err.Error(),
+		)
+		return
 	}
 
-	if err := d.Set("cancel_pulls", repo.CancelPulls); err != nil {
-		return diag.FromErr(err)
-	}
-	if err := d.Set("cancel_push", repo.CancelPush); err != nil {
-		return diag.FromErr(err)
-	}
-	if err := d.Set("cancel_running", repo.CancelRunning); err != nil {
-		return diag.FromErr(err)
-	}
-	if err := d.Set("configuration", repo.Config); err != nil {
-		return diag.FromErr(err)
-	}
-	if err := d.Set("ignore_forks", repo.IgnoreForks); err != nil {
-		return diag.FromErr(err)
-	}
-	if err := d.Set("ignore_pulls", repo.IgnorePulls); err != nil {
-		return diag.FromErr(err)
-	}
-	if err := d.Set("protected", repo.Protected); err != nil {
-		return diag.FromErr(err)
-	}
-	if err := d.Set("timeout", repo.Timeout); err != nil {
-		return diag.FromErr(err)
-	}
-	if err := d.Set("trusted", repo.Trusted); err != nil {
-		return diag.FromErr(err)
-	}
-	if err := d.Set("visibility", repo.Visibility); err != nil {
-		return diag.FromErr(err)
-	}
+	data.ID = types.StringValue(repository)
+	data.CancelPulls = types.BoolValue(repo.CancelPulls)
+	data.CancelPush = types.BoolValue(repo.CancelPush)
+	data.CancelRunning = types.BoolValue(repo.CancelRunning)
+	data.Configuration = types.StringValue(repo.Config)
+	data.IgnoreForks = types.BoolValue(repo.IgnoreForks)
+	data.IgnorePulls = types.BoolValue(repo.IgnorePulls)
+	data.Protected = types.BoolValue(repo.Protected)
+	data.Timeout = types.Int64Value(repo.Timeout)
+	data.Trusted = types.BoolValue(repo.Trusted)
+	data.Visibility = types.StringValue(repo.Visibility)
 
-	d.SetId(repository)
-
-	return diags
+	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }

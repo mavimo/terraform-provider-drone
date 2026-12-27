@@ -1,10 +1,11 @@
 package main
 
 import (
+	"context"
 	"flag"
+	"log"
 
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/plugin"
+	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	drone "github.com/mavimo/terraform-provider-drone/internal/provider"
 )
 
@@ -28,22 +29,17 @@ var (
 )
 
 func main() {
+	var debug bool
 
-	var debugMode bool
-
-	flag.BoolVar(&debugMode, "debug", false, "set to true to run the provider with support for debuggers like delve")
+	flag.BoolVar(&debug, "debug", false, "set to true to run the provider with support for debuggers like delve")
 	flag.Parse()
 
-	opts := &plugin.ServeOpts{
-		ProviderFunc: func() *schema.Provider {
-			return drone.Provider()
-		},
+	opts := providerserver.ServeOpts{
+		Address: "registry.terraform.io/mavimo/drone",
+		Debug:   debug,
 	}
 
-	if debugMode {
-		opts.Debug = true
-		opts.ProviderAddr = "registry.terraform.io/mavimo/drone"
+	if err := providerserver.Serve(context.Background(), drone.New(version), opts); err != nil {
+		log.Fatal(err.Error())
 	}
-
-	plugin.Serve(opts)
 }

@@ -3,153 +3,204 @@ package drone
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 
 	"github.com/drone/drone-go/drone"
-	"github.com/hashicorp/go-cty/cty"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/mavimo/terraform-provider-drone/internal/provider/utils"
 )
 
-func resourceTemplate() *schema.Resource {
-	return &schema.Resource{
-		Description: "Manage a template.",
-		Schema: map[string]*schema.Schema{
-			"namespace": {
-				Type:        schema.TypeString,
-				Description: "Organization name",
-				Required:    true,
-				ForceNew:    true,
+var (
+	_ resource.Resource                = &TemplateResource{}
+	_ resource.ResourceWithConfigure   = &TemplateResource{}
+	_ resource.ResourceWithImportState = &TemplateResource{}
+)
+
+type TemplateResource struct {
+	client drone.Client
+}
+
+type TemplateResourceModel struct {
+	ID        types.String `tfsdk:"id"`
+	Namespace types.String `tfsdk:"namespace"`
+	Name      types.String `tfsdk:"name"`
+	Data      types.String `tfsdk:"data"`
+}
+
+func NewTemplateResource() resource.Resource {
+	return &TemplateResource{}
+}
+
+func (r *TemplateResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_template"
+}
+
+func (r *TemplateResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		MarkdownDescription: "Manage a template.",
+		Attributes: map[string]schema.Attribute{
+			"namespace": schema.StringAttribute{
+				Required:            true,
+				MarkdownDescription: "Organization name",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
 			},
-			"name": {
-				Type:             schema.TypeString,
-				Description:      "Template name, it should end with one of the supported extensions (`yaml`, `json`, `jsonnet` or `starlark`)",
-				Required:         true,
-				ForceNew:         true,
-				ValidateDiagFunc: resourceTemplateNameValidation,
+			"name": schema.StringAttribute{
+				Required:            true,
+				MarkdownDescription: "Template name, it should end with one of the supported extensions (`yaml`, `json`, `jsonnet` or `starlark`)",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
+				Validators: []validator.String{
+					templateNameExtensionValidator{},
+				},
 			},
-			"data": {
-				Type:        schema.TypeString,
-				Description: "Template content",
-				Required:    true,
-				ForceNew:    false,
+			"data": schema.StringAttribute{
+				Required:            true,
+				MarkdownDescription: "Template content",
 			},
-			"id": {
-				Description: "The string representation of the organization secret.",
-				Type:        schema.TypeString,
-				Computed:    true,
+			"id": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "The string representation of the organization secret.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
 			},
 		},
-
-		Importer: &schema.ResourceImporter{
-			StateContext: schema.ImportStatePassthroughContext,
-		},
-
-		CreateContext: resourceTemplateCreate,
-		ReadContext:   resourceTemplateRead,
-		UpdateContext: resourceTemplateUpdate,
-		DeleteContext: resourceTemplateDelete,
 	}
 }
 
-func resourceTemplateCreate(ctx context.Context, data *schema.ResourceData, meta interface{}) diag.Diagnostics {
-	client := meta.(drone.Client)
-
-	namespace := data.Get("namespace").(string)
-	template, err := client.TemplateCreate(namespace, createTemplate(data))
-	if err != nil {
-		return diag.FromErr(err)
+func (r *TemplateResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
+	if req.ProviderData == nil {
+		return
 	}
 
-	return readTemplate(data, namespace, template)
+	client, ok := req.ProviderData.(drone.Client)
+	if !ok {
+		resp.Diagnostics.AddError("Unexpected Resource Configure Type", fmt.Sprintf("Expected drone.Client, got: %T.", req.ProviderData))
+		return
+	}
+
+	r.client = client
 }
 
-func resourceTemplateRead(ctx context.Context, data *schema.ResourceData, meta interface{}) diag.Diagnostics {
-	client := meta.(drone.Client)
+func (r *TemplateResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var data TemplateResourceModel
 
-	namespace, name, err := utils.ParseOrgId(data.Id(), "template")
-	if err != nil {
-		return diag.FromErr(err)
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
 	}
 
-	template, err := client.Template(namespace, name)
+	namespace := data.Namespace.ValueString()
+	template, err := r.client.TemplateCreate(namespace, &drone.Template{
+		Name: data.Name.ValueString(),
+		Data: data.Data.ValueString(),
+	})
+	if err != nil {
+		resp.Diagnostics.AddError("Failed to Create Drone Template", err.Error())
+		return
+	}
+
+	setTemplateState(&data, namespace, template)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+}
+
+func (r *TemplateResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var data TemplateResourceModel
+
+	resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	namespace, name, err := utils.ParseOrgId(data.ID.ValueString(), "template")
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Template ID", err.Error())
+		return
+	}
+
+	template, err := r.client.Template(namespace, name)
 	if err != nil {
 		if isNotFoundError(err) {
-			data.SetId("")
-			return diag.Diagnostics{}
+			resp.State.RemoveResource(ctx)
+			return
 		}
-		return diag.Errorf("failed to read Template: %s/%s", namespace, name)
+		resp.Diagnostics.AddError(
+			fmt.Sprintf("failed to read Template: %s/%s", namespace, name),
+			err.Error(),
+		)
+		return
 	}
 	if template == nil || template.Name != name {
-		data.SetId("")
-		return diag.Diagnostics{}
+		resp.State.RemoveResource(ctx)
+		return
 	}
 
-	return readTemplate(data, namespace, template)
+	setTemplateState(&data, namespace, template)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
-func resourceTemplateUpdate(ctx context.Context, data *schema.ResourceData, meta interface{}) diag.Diagnostics {
-	client := meta.(drone.Client)
+func (r *TemplateResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var data TemplateResourceModel
 
-	namespace, name, err := utils.ParseOrgId(data.Id(), "template")
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	namespace, name, err := utils.ParseOrgId(data.ID.ValueString(), "template")
 	if err != nil {
-		return diag.FromErr(err)
+		resp.Diagnostics.AddError("Invalid Template ID", err.Error())
+		return
 	}
 
-	template, err := client.TemplateUpdate(namespace, name, createTemplate(data))
+	template, err := r.client.TemplateUpdate(namespace, name, &drone.Template{
+		Name: data.Name.ValueString(),
+		Data: data.Data.ValueString(),
+	})
 	if err != nil {
-		return diag.FromErr(err)
+		resp.Diagnostics.AddError("Failed to Update Drone Template", err.Error())
+		return
 	}
 
-	if err := data.Set("data", data.Get("data").(string)); err != nil {
-		return diag.FromErr(err)
-	}
-	return readTemplate(data, namespace, template)
+	setTemplateState(&data, namespace, template)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
-func resourceTemplateDelete(ctx context.Context, data *schema.ResourceData, meta interface{}) diag.Diagnostics {
-	client := meta.(drone.Client)
+func (r *TemplateResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var data TemplateResourceModel
 
-	namespace, name, err := utils.ParseOrgId(data.Id(), "template")
+	resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	namespace, name, err := utils.ParseOrgId(data.ID.ValueString(), "template")
 	if err != nil {
-		return diag.FromErr(err)
+		resp.Diagnostics.AddError("Invalid Template ID", err.Error())
+		return
 	}
 
-	err = client.TemplateDelete(namespace, name)
-	if err != nil {
-		return diag.FromErr(err)
-	}
-
-	return diag.Diagnostics{}
-}
-
-func createTemplate(data *schema.ResourceData) (secret *drone.Template) {
-	return &drone.Template{
-		Name: data.Get("name").(string),
-		Data: data.Get("data").(string),
+	if err := r.client.TemplateDelete(namespace, name); err != nil && !isNotFoundError(err) {
+		resp.Diagnostics.AddError("Failed to Delete Drone Template", err.Error())
+		return
 	}
 }
 
-func readTemplate(data *schema.ResourceData, namespace string, template *drone.Template) diag.Diagnostics {
-	data.SetId(fmt.Sprintf("%s/%s", namespace, template.Name))
-	if err := data.Set("name", template.Name); err != nil {
-		return diag.FromErr(err)
-	}
-	if err := data.Set("data", template.Data); err != nil {
-		return diag.FromErr(err)
-	}
-	return diag.Diagnostics{}
+func (r *TemplateResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
-func resourceTemplateNameValidation(name interface{}, path cty.Path) diag.Diagnostics {
-	switch filepath.Ext(name.(string)) {
-	case
-		".yaml",
-		".jsonnet",
-		".json",
-		".starlark":
-		return diag.Diagnostics{}
-	}
-	return diag.Errorf("Template name %s do not have a valid extension", name)
+func setTemplateState(data *TemplateResourceModel, namespace string, template *drone.Template) {
+	data.ID = types.StringValue(fmt.Sprintf("%s/%s", namespace, template.Name))
+	data.Namespace = types.StringValue(namespace)
+	data.Name = types.StringValue(template.Name)
+	data.Data = types.StringValue(template.Data)
 }

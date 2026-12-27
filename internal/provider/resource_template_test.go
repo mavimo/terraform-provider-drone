@@ -5,15 +5,14 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/drone/drone-go/drone"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 func TestAccDroneTemplateResource(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:     func() { testAccPreCheck(t) },
-		ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		CheckDestroy: testTemplateDestroy,
 		Steps: []resource.TestStep{
 			{
@@ -80,7 +79,7 @@ func TestAccDroneTemplateResource(t *testing.T) {
 				),
 				ExpectNonEmptyPlan: true,
 				Check: func(s *terraform.State) error {
-					client := testProvider.Meta().(drone.Client)
+					client := testAccDroneClient()
 					return client.TemplateDelete("foo", "baz.starlark")
 				},
 			},
@@ -99,7 +98,7 @@ func testTemplateConfigBasic(namespace, name, data string) string {
 }
 
 func testTemplateDestroy(state *terraform.State) error {
-	client := testProvider.Meta().(drone.Client)
+	client := testAccDroneClient()
 
 	for _, resource := range state.RootModule().Resources {
 		if resource.Type != "drone_template" {

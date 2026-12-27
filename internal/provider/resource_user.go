@@ -2,167 +2,211 @@ package drone
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/drone/drone-go/drone"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-func resourceUser() *schema.Resource {
-	return &schema.Resource{
-		Description: "Manage a user.",
-		Schema: map[string]*schema.Schema{
-			"login": {
-				Type:        schema.TypeString,
-				Required:    true,
-				ForceNew:    true,
-				Description: "Login name",
+var (
+	_ resource.Resource                = &UserResource{}
+	_ resource.ResourceWithConfigure   = &UserResource{}
+	_ resource.ResourceWithImportState = &UserResource{}
+)
+
+type UserResource struct {
+	client drone.Client
+}
+
+type UserResourceModel struct {
+	ID      types.String `tfsdk:"id"`
+	Login   types.String `tfsdk:"login"`
+	Active  types.Bool   `tfsdk:"active"`
+	Admin   types.Bool   `tfsdk:"admin"`
+	Machine types.Bool   `tfsdk:"machine"`
+	Token   types.String `tfsdk:"token"`
+}
+
+func NewUserResource() resource.Resource {
+	return &UserResource{}
+}
+
+func (r *UserResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_user"
+}
+
+func (r *UserResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		MarkdownDescription: "Manage a user.",
+		Attributes: map[string]schema.Attribute{
+			"login": schema.StringAttribute{
+				Required:            true,
+				MarkdownDescription: "Login name",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
 			},
-			"active": {
-				Type:        schema.TypeBool,
-				Required:    true,
-				Description: "Is the user active?",
+			"active": schema.BoolAttribute{
+				Required:            true,
+				MarkdownDescription: "Is the user active?",
 			},
-			"admin": {
-				Type:        schema.TypeBool,
-				Required:    true,
-				Description: "Is the user an admin?",
+			"admin": schema.BoolAttribute{
+				Required:            true,
+				MarkdownDescription: "Is the user an admin?",
 			},
-			"machine": {
-				Type:        schema.TypeBool,
-				Optional:    true,
-				Default:     false,
-				Description: "Is the user a machine?",
+			"machine": schema.BoolAttribute{
+				Optional:            true,
+				Computed:            true,
+				Default:             booldefault.StaticBool(false),
+				MarkdownDescription: "Is the user a machine? Defaults to `false`.",
 			},
-			"token": {
-				Type:        schema.TypeString,
-				Computed:    true,
-				Description: "The user's access token",
+			"token": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "The user's access token",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
 			},
-			"id": {
-				Description: "The string representation of the user.",
-				Type:        schema.TypeString,
-				Computed:    true,
+			"id": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "The string representation of the user.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
 			},
 		},
-
-		Importer: &schema.ResourceImporter{
-			StateContext: schema.ImportStatePassthroughContext,
-		},
-
-		CreateContext: resourceUserCreate,
-		ReadContext:   resourceUserRead,
-		UpdateContext: resourceUserUpdate,
-		DeleteContext: resourceUserDelete,
 	}
 }
 
-func resourceUserCreate(ctx context.Context, data *schema.ResourceData, meta interface{}) diag.Diagnostics {
-	client := meta.(drone.Client)
+func (r *UserResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
+	if req.ProviderData == nil {
+		return
+	}
 
-	user, err := client.UserCreate(createUser(data))
+	client, ok := req.ProviderData.(drone.Client)
+	if !ok {
+		resp.Diagnostics.AddError("Unexpected Resource Configure Type", fmt.Sprintf("Expected drone.Client, got: %T.", req.ProviderData))
+		return
+	}
 
+	r.client = client
+}
+
+func (r *UserResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var data UserResourceModel
+
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	user, err := r.client.UserCreate(&drone.User{
+		Login:   data.Login.ValueString(),
+		Active:  data.Active.ValueBool(),
+		Admin:   data.Admin.ValueBool(),
+		Machine: data.Machine.ValueBool(),
+	})
 	if err != nil {
-		return diag.Errorf("Unable to create user %s", user.Login)
+		resp.Diagnostics.AddError(
+			fmt.Sprintf("Unable to create user %s", data.Login.ValueString()),
+			err.Error(),
+		)
+		return
 	}
 
-	return readUser(data, user, err)
+	setUserState(&data, user)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
-func resourceUserUpdate(ctx context.Context, data *schema.ResourceData, meta interface{}) diag.Diagnostics {
-	client := meta.(drone.Client)
+func (r *UserResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var data UserResourceModel
 
-	user, err := client.User(data.Id())
-
-	if err != nil {
-		return diag.FromErr(err)
+	resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
 	}
 
-	user, err = client.UserUpdate(user.Login, updateUser(data))
-
-	return readUser(data, user, err)
-}
-
-func resourceUserRead(ctx context.Context, data *schema.ResourceData, meta interface{}) diag.Diagnostics {
-	client := meta.(drone.Client)
-
-	user, err := client.User(data.Id())
+	login := data.ID.ValueString()
+	user, err := r.client.User(login)
 	if err != nil {
 		if isNotFoundError(err) {
-			data.SetId("")
-			return diag.Diagnostics{}
+			resp.State.RemoveResource(ctx)
+			return
 		}
-		return diag.Errorf("failed to read Drone user with id: %s", data.Id())
+		resp.Diagnostics.AddError(
+			fmt.Sprintf("failed to read Drone user with id: %s", login),
+			err.Error(),
+		)
+		return
 	}
-	if user == nil || user.Login != data.Id() {
-		data.SetId("")
-		return diag.Diagnostics{}
+	if user == nil || user.Login != login {
+		resp.State.RemoveResource(ctx)
+		return
 	}
 
-	return readUser(data, user, err)
+	setUserState(&data, user)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
-func resourceUserDelete(ctx context.Context, data *schema.ResourceData, meta interface{}) diag.Diagnostics {
-	client := meta.(drone.Client)
+func (r *UserResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var data UserResourceModel
 
-	err := client.UserDelete(data.Id())
-
-	if err != nil {
-		return diag.FromErr(err)
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
 	}
 
-	return diag.Diagnostics{}
-}
+	active := data.Active.ValueBool()
+	admin := data.Admin.ValueBool()
+	machine := data.Machine.ValueBool()
 
-func createUser(data *schema.ResourceData) (user *drone.User) {
-	user = &drone.User{
-		Login:   data.Get("login").(string),
-		Active:  data.Get("active").(bool),
-		Admin:   data.Get("admin").(bool),
-		Machine: data.Get("machine").(bool),
-	}
-
-	return user
-}
-
-func updateUser(data *schema.ResourceData) (user *drone.UserPatch) {
-	active := data.Get("active").(bool)
-	admin := data.Get("admin").(bool)
-	machine := data.Get("machine").(bool)
-
-	userPatch := &drone.UserPatch{
+	user, err := r.client.UserUpdate(data.ID.ValueString(), &drone.UserPatch{
 		Active:  &active,
 		Admin:   &admin,
 		Machine: &machine,
+	})
+	if err != nil {
+		resp.Diagnostics.AddError("Failed to Update Drone User", err.Error())
+		return
 	}
 
-	return userPatch
+	setUserState(&data, user)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
-func readUser(data *schema.ResourceData, user *drone.User, err error) diag.Diagnostics {
-	if err != nil {
-		return diag.FromErr(err)
+func (r *UserResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var data UserResourceModel
+
+	resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
 	}
 
-	data.SetId(user.Login)
+	if err := r.client.UserDelete(data.ID.ValueString()); err != nil && !isNotFoundError(err) {
+		resp.Diagnostics.AddError("Failed to Delete Drone User", err.Error())
+		return
+	}
+}
 
-	if err := data.Set("login", user.Login); err != nil {
-		return diag.FromErr(err)
-	}
-	if err := data.Set("active", user.Active); err != nil {
-		return diag.FromErr(err)
-	}
-	if err := data.Set("machine", user.Machine); err != nil {
-		return diag.FromErr(err)
-	}
-	if err := data.Set("admin", user.Admin); err != nil {
-		return diag.FromErr(err)
-	}
+func (r *UserResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+func setUserState(data *UserResourceModel, user *drone.User) {
+	data.ID = types.StringValue(user.Login)
+	data.Login = types.StringValue(user.Login)
+	data.Active = types.BoolValue(user.Active)
+	data.Machine = types.BoolValue(user.Machine)
+	data.Admin = types.BoolValue(user.Admin)
 	if user.Token != "" {
-		if err := data.Set("token", user.Token); err != nil {
-			return diag.FromErr(err)
-		}
+		data.Token = types.StringValue(user.Token)
+	} else if data.Token.IsUnknown() {
+		data.Token = types.StringNull()
 	}
-
-	return diag.Diagnostics{}
 }

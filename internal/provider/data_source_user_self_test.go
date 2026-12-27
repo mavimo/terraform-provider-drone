@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
 
 func TestAccDroneUserSelfDataSource(t *testing.T) {
@@ -16,7 +16,7 @@ func TestAccDroneUserSelfDataSource(t *testing.T) {
 
 		resource.Test(t, resource.TestCase{
 			PreCheck:  func() { testAccPreCheck(t) },
-			ProviderFactories: testProviderFactories,
+			ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 			Steps: []resource.TestStep{
 				{
 					Config: configData,
@@ -53,7 +53,7 @@ func TestAccDroneUserSelfDataSource(t *testing.T) {
 			// 		return nil, nil
 			// 	},
 			// },
-			ProviderFactories: testProviderFactories,
+			ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 			Steps: []resource.TestStep{
 				{
 					Config:      configData,

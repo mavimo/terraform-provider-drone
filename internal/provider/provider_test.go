@@ -1,35 +1,29 @@
 package drone
 
 import (
+	"context"
 	"os"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/drone/drone-go/drone"
+	"github.com/hashicorp/terraform-plugin-framework/providerserver"
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+	"golang.org/x/oauth2"
 )
 
 var (
-	testDroneUser         string = os.Getenv("DRONE_USER")
-	testProviderFactories map[string]func() (*schema.Provider, error)
-	testProvider          *schema.Provider
+	testDroneUser                  = os.Getenv("DRONE_USER")
+	testAccProtoV6ProviderFactories = map[string]func() (tfprotov6.ProviderServer, error){
+		"drone": providerserver.NewProtocol6WithError(New("test")()),
+	}
 )
 
-func init() {
-	testProvider = Provider()
-	testProviderFactories = map[string]func() (*schema.Provider, error){
-		"drone": func() (*schema.Provider, error) {
-			return testProvider, nil
-		},
-	}
-}
-
-func TestProvider(t *testing.T) {
-	if err := Provider().InternalValidate(); err != nil {
-		t.Fatalf("err: %s", err)
-	}
-}
-
-func TestProvider_impl(t *testing.T) {
-	var _ = Provider()
+func testAccDroneClient() drone.Client {
+	config := new(oauth2.Config)
+	auther := config.Client(context.Background(), &oauth2.Token{
+		AccessToken: os.Getenv("DRONE_TOKEN"),
+	})
+	return drone.NewClient(os.Getenv("DRONE_SERVER"), auther)
 }
 
 func testAccPreCheck(t *testing.T) {

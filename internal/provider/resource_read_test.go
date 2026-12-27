@@ -7,69 +7,133 @@ import (
 	"testing"
 
 	"github.com/drone/drone-go/drone"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func TestResourceReadMissingHandling(t *testing.T) {
+	ctx := context.Background()
+
 	tests := []struct {
-		name     string
-		resource *schema.Resource
-		readFn   func(context.Context, *schema.ResourceData, interface{}) diag.Diagnostics
-		id       string
-		attrs    map[string]interface{}
-		mismatch string
+		name      string
+		newRes    func() resource.Resource
+		newState  func() interface{}
+		mismatch  string
+		configure func(resource.Resource, drone.Client)
 	}{
 		{
-			name:     "drone_cron",
-			resource: resourceCron(),
-			readFn:   resourceCronRead,
-			id:       "1",
-			attrs: map[string]interface{}{
-				"repository": "octocat/hello-world",
-				"name":       "nightly",
+			name:   "drone_cron",
+			newRes: NewCronResource,
+			newState: func() interface{} {
+				return CronResourceModel{
+					ID:         types.StringValue("1"),
+					Repository: types.StringValue("octocat/hello-world"),
+					Name:       types.StringValue("nightly"),
+					Event:      types.StringValue("push"),
+					Branch:     types.StringValue("master"),
+					Expr:       types.StringValue("@monthly"),
+					Disabled:   types.BoolValue(false),
+				}
 			},
 			mismatch: `{"id": 1, "name": "other"}`,
+			configure: func(r resource.Resource, c drone.Client) {
+				r.(*CronResource).client = c
+			},
 		},
 		{
-			name:     "drone_orgsecret",
-			resource: resourceOrgSecret(),
-			readFn:   resourceOrgSecretRead,
-			id:       "octocat/token",
-			attrs:    map[string]interface{}{},
+			name:   "drone_orgsecret",
+			newRes: NewOrgSecretResource,
+			newState: func() interface{} {
+				return OrgSecretResourceModel{
+					ID:                     types.StringValue("octocat/token"),
+					Namespace:              types.StringValue("octocat"),
+					Name:                   types.StringValue("token"),
+					Value:                  types.StringValue("secret"),
+					AllowOnPullRequest:     types.BoolValue(false),
+					AllowPushOnPullRequest: types.BoolValue(false),
+				}
+			},
 			mismatch: `{"name": "other"}`,
+			configure: func(r resource.Resource, c drone.Client) {
+				r.(*OrgSecretResource).client = c
+			},
 		},
 		{
-			name:     "drone_repo",
-			resource: resourceRepo(),
-			readFn:   resourceRepoRead,
-			id:       "octocat/hello-world",
-			attrs:    map[string]interface{}{},
+			name:   "drone_repo",
+			newRes: NewRepoResource,
+			newState: func() interface{} {
+				return RepoResourceModel{
+					ID:            types.StringValue("octocat/hello-world"),
+					Repository:    types.StringValue("octocat/hello-world"),
+					Configuration: types.StringValue(".drone.yml"),
+					Timeout:       types.Int64Value(60),
+					Visibility:    types.StringValue("private"),
+					CancelPulls:   types.BoolValue(false),
+					CancelPush:    types.BoolValue(false),
+					CancelRunning: types.BoolValue(false),
+					IgnoreForks:   types.BoolValue(false),
+					IgnorePulls:   types.BoolValue(false),
+					Protected:     types.BoolValue(false),
+					Trusted:       types.BoolValue(false),
+				}
+			},
 			mismatch: `{"namespace": "other", "name": "repo"}`,
+			configure: func(r resource.Resource, c drone.Client) {
+				r.(*RepoResource).client = c
+			},
 		},
 		{
-			name:     "drone_secret",
-			resource: resourceSecret(),
-			readFn:   resourceSecretRead,
-			id:       "octocat/hello-world/token",
-			attrs:    map[string]interface{}{},
+			name:   "drone_secret",
+			newRes: NewSecretResource,
+			newState: func() interface{} {
+				return SecretResourceModel{
+					ID:                     types.StringValue("octocat/hello-world/token"),
+					Repository:             types.StringValue("octocat/hello-world"),
+					Name:                   types.StringValue("token"),
+					Value:                  types.StringValue("secret"),
+					AllowOnPullRequest:     types.BoolValue(false),
+					AllowPushOnPullRequest: types.BoolValue(false),
+				}
+			},
 			mismatch: `{"name": "other"}`,
+			configure: func(r resource.Resource, c drone.Client) {
+				r.(*SecretResource).client = c
+			},
 		},
 		{
-			name:     "drone_template",
-			resource: resourceTemplate(),
-			readFn:   resourceTemplateRead,
-			id:       "octocat/build.yaml",
-			attrs:    map[string]interface{}{},
+			name:   "drone_template",
+			newRes: NewTemplateResource,
+			newState: func() interface{} {
+				return TemplateResourceModel{
+					ID:        types.StringValue("octocat/build.yaml"),
+					Namespace: types.StringValue("octocat"),
+					Name:      types.StringValue("build.yaml"),
+					Data:      types.StringValue("kind: pipeline"),
+				}
+			},
 			mismatch: `{"name": "other.yaml"}`,
+			configure: func(r resource.Resource, c drone.Client) {
+				r.(*TemplateResource).client = c
+			},
 		},
 		{
-			name:     "drone_user",
-			resource: resourceUser(),
-			readFn:   resourceUserRead,
-			id:       "octocat",
-			attrs:    map[string]interface{}{},
+			name:   "drone_user",
+			newRes: NewUserResource,
+			newState: func() interface{} {
+				return UserResourceModel{
+					ID:      types.StringValue("octocat"),
+					Login:   types.StringValue("octocat"),
+					Active:  types.BoolValue(true),
+					Admin:   types.BoolValue(false),
+					Machine: types.BoolValue(false),
+					Token:   types.StringValue("tok"),
+				}
+			},
 			mismatch: `{"login": "other"}`,
+			configure: func(r resource.Resource, c drone.Client) {
+				r.(*UserResource).client = c
+			},
 		},
 	}
 
@@ -78,26 +142,26 @@ func TestResourceReadMissingHandling(t *testing.T) {
 		statusCode  int
 		useMismatch bool
 		wantErr     bool
-		wantCleared bool
+		wantRemoved bool
 	}{
 		{
-			name:        "not_found_clears_id",
+			name:        "not_found_removes_resource",
 			statusCode:  http.StatusNotFound,
 			wantErr:     false,
-			wantCleared: true,
+			wantRemoved: true,
 		},
 		{
-			name:        "mismatch_clears_id",
+			name:        "mismatch_removes_resource",
 			statusCode:  http.StatusOK,
 			useMismatch: true,
 			wantErr:     false,
-			wantCleared: true,
+			wantRemoved: true,
 		},
 		{
 			name:        "server_error_returns_error",
 			statusCode:  http.StatusInternalServerError,
 			wantErr:     true,
-			wantCleared: false,
+			wantRemoved: false,
 		},
 	}
 
@@ -115,24 +179,59 @@ func TestResourceReadMissingHandling(t *testing.T) {
 				}))
 				defer srv.Close()
 
-				client := drone.NewClient(srv.URL, srv.Client())
-				data := tc.resource.TestResourceData()
-				data.SetId(tc.id)
-				for k, v := range tc.attrs {
-					if err := data.Set(k, v); err != nil {
-						t.Fatalf("failed setting %s: %v", k, err)
-					}
+				res := tc.newRes()
+				tc.configure(res, drone.NewClient(srv.URL, srv.Client()))
+
+				var schemaResp resource.SchemaResponse
+				res.Schema(ctx, resource.SchemaRequest{}, &schemaResp)
+				if schemaResp.Diagnostics.HasError() {
+					t.Fatalf("unexpected schema diagnostics: %#v", schemaResp.Diagnostics)
 				}
 
-				diags := tc.readFn(context.Background(), data, client)
-				if diags.HasError() != c.wantErr {
-					t.Fatalf("HasError() = %v, want %v (diags: %#v)", diags.HasError(), c.wantErr, diags)
+				state := tfsdk.State{Schema: schemaResp.Schema}
+				model := tc.newState()
+				switch m := model.(type) {
+				case CronResourceModel:
+					if diags := state.Set(ctx, &m); diags.HasError() {
+						t.Fatalf("failed to set state: %#v", diags)
+					}
+				case OrgSecretResourceModel:
+					if diags := state.Set(ctx, &m); diags.HasError() {
+						t.Fatalf("failed to set state: %#v", diags)
+					}
+				case RepoResourceModel:
+					if diags := state.Set(ctx, &m); diags.HasError() {
+						t.Fatalf("failed to set state: %#v", diags)
+					}
+				case SecretResourceModel:
+					if diags := state.Set(ctx, &m); diags.HasError() {
+						t.Fatalf("failed to set state: %#v", diags)
+					}
+				case TemplateResourceModel:
+					if diags := state.Set(ctx, &m); diags.HasError() {
+						t.Fatalf("failed to set state: %#v", diags)
+					}
+				case UserResourceModel:
+					if diags := state.Set(ctx, &m); diags.HasError() {
+						t.Fatalf("failed to set state: %#v", diags)
+					}
+				default:
+					t.Fatalf("unexpected model type %T", m)
 				}
-				if c.wantCleared && data.Id() != "" {
-					t.Fatalf("expected ID to be cleared, got %q", data.Id())
+
+				req := resource.ReadRequest{State: state}
+				resp := resource.ReadResponse{State: state}
+
+				res.Read(ctx, req, &resp)
+
+				if resp.Diagnostics.HasError() != c.wantErr {
+					t.Fatalf("HasError() = %v, want %v (diags: %#v)", resp.Diagnostics.HasError(), c.wantErr, resp.Diagnostics)
 				}
-				if !c.wantCleared && data.Id() != tc.id {
-					t.Fatalf("expected ID %q to be preserved, got %q", tc.id, data.Id())
+				if c.wantRemoved && !resp.State.Raw.IsNull() {
+					t.Fatalf("expected resource to be removed from state, got %v", resp.State.Raw)
+				}
+				if !c.wantRemoved && resp.State.Raw.IsNull() {
+					t.Fatalf("expected resource state to be preserved, got null")
 				}
 			})
 		}
