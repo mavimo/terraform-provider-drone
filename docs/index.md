@@ -12,7 +12,7 @@ layout: ""
 A [Terraform](https://www.terraform.io) provider for configuring the 
 [Drone](https://drone.io) continuous delivery platform.
 
-
+The Drone provider provides resources to interact with a Drone instance.
 
 ## Example Usage
 
