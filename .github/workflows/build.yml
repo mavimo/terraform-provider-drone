@@ -173,3 +173,81 @@ jobs:
     - name: Stop the acceptance test stack
       if: always()
       run: docker compose -f ".github/workflows/acceptance-tests/docker-compose.yaml" down
+
+  # run acceptance tests in a matrix with supported OpenTofu versions
+  test-opentofu:
+    name: Matrix Test OpenTofu
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # list supported OpenTofu versions
+        opentofu:
+          - '1.12.*'
+          - '1.13.*'
+    steps:
+    - name: Check out code into the Go module directory
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Setup Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+        check-latest: true
+
+    - name: Setup OpenTofu ${{ matrix.opentofu }}
+      uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+      with:
+        tofu_version: ${{ matrix.opentofu }}
+        tofu_wrapper: false
+
+    - name: Expose OpenTofu as terraform for acceptance tests
+      run: |
+        tofu version
+        sudo ln -sf "$(command -v tofu)" /usr/local/bin/terraform
+
+    - name: Start the acceptance test stack
+      run: make create-env
+
+    - name: Wait for healthy services
+      run: |
+        for url in http://localhost:8000/healthz http://localhost:3000/; do
+          echo "Waiting for ${url}..."
+          for i in $(seq 1 60); do
+            if curl -fsS --connect-timeout 5 --max-time 10 "$url" >/dev/null; then
+              echo "${url} is ready"
+              break
+            fi
+            if [ "$i" -eq 60 ]; then
+              echo "Timed out waiting for ${url}" >&2
+              exit 1
+            fi
+            sleep 2
+          done
+        done
+
+    - name: Import fake data
+      run: make load-fixtures
+
+    - name: Run acceptance test
+      timeout-minutes: 10
+      env:
+        TF_ACC: "1"
+        DRONE_SERVER: http://localhost:8000/
+        DRONE_TOKEN: 5PVYqFHjdYWpzyOk6PVj9OUQULibBJeL
+        DRONE_USER: terraform
+      run: make testacc
+
+    - name: Upload coverage reports to Codecov
+      uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
+      env:
+        CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+        OPENTOFU_VERSION: ${{ matrix.opentofu }}
+      with:
+        env_vars: OPENTOFU_VERSION
+
+    - name: Stop the acceptance test stack
+      if: always()
+      run: docker compose -f ".github/workflows/acceptance-tests/docker-compose.yaml" down
