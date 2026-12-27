@@ -1,6 +1,6 @@
 module github.com/mavimo/terraform-provider-drone
 
-go 1.27.0
+go 1.27.5
 
 require (
 	github.com/drone/drone-go v1.7.1
