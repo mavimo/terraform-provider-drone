@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/drone/drone-go/drone"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/mavimo/terraform-provider-drone/internal/provider/utils"
