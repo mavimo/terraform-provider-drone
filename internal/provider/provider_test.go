@@ -8,15 +8,17 @@ import (
 )
 
 var (
-	testDroneUser string = os.Getenv("DRONE_USER")
-	testProviders map[string]*schema.Provider
-	testProvider  *schema.Provider
+	testDroneUser         string = os.Getenv("DRONE_USER")
+	testProviderFactories map[string]func() (*schema.Provider, error)
+	testProvider          *schema.Provider
 )
 
 func init() {
 	testProvider = Provider()
-	testProviders = map[string]*schema.Provider{
-		"drone": testProvider,
+	testProviderFactories = map[string]func() (*schema.Provider, error){
+		"drone": func() (*schema.Provider, error) {
+			return testProvider, nil
+		},
 	}
 }
 

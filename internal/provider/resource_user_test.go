@@ -21,7 +21,7 @@ resource "drone_user" "octocat" {
 func TestAccDroneUserResource(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:     func() { testAccPreCheck(t) },
-		Providers:    testProviders,
+		ProviderFactories: testProviderFactories,
 		CheckDestroy: testUserDestroy,
 		Steps: []resource.TestStep{
 			{

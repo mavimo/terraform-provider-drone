@@ -32,7 +32,7 @@ func TestAccDroneCronResource(t *testing.T) {
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:     func() { testAccPreCheck(t) },
-		Providers:    testProviders,
+		ProviderFactories: testProviderFactories,
 		CheckDestroy: testCronDestroy,
 		Steps: []resource.TestStep{
 			{
