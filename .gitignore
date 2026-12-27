@@ -2,6 +2,7 @@
 *.exe
 .DS_Store
 coverage.out
+junit.xml
 example.tf
 terraform.tfplan
 terraform.tfstate

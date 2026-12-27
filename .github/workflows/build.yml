@@ -175,7 +175,9 @@ jobs:
         DRONE_SERVER: http://localhost:8000/
         DRONE_TOKEN: 5PVYqFHjdYWpzyOk6PVj9OUQULibBJeL
         DRONE_USER: terraform
-      run: make testacc
+      run: |
+        go install gotest.tools/gotestsum@v1.13.0
+        gotestsum --junitfile junit.xml --format testname -- ./... -v -timeout 120m -coverprofile=coverage.out -race -covermode=atomic
 
     - name: Upload coverage reports to Codecov
       uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
@@ -183,6 +185,17 @@ jobs:
         CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
         TERRAFORM_VERSION: ${{ matrix.terraform }}
       with:
+        env_vars: TERRAFORM_VERSION
+
+    - name: Upload test results to Codecov
+      if: ${{ !cancelled() }}
+      uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
+      env:
+        CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+        TERRAFORM_VERSION: ${{ matrix.terraform }}
+      with:
+        report_type: test_results
+        files: junit.xml
         env_vars: TERRAFORM_VERSION
 
     - name: Stop the acceptance test stack
@@ -251,7 +264,9 @@ jobs:
         DRONE_SERVER: http://localhost:8000/
         DRONE_TOKEN: 5PVYqFHjdYWpzyOk6PVj9OUQULibBJeL
         DRONE_USER: terraform
-      run: TF_ACC_TERRAFORM_PATH="$(command -v tofu)" make testacc
+      run: |
+        go install gotest.tools/gotestsum@v1.13.0
+        TF_ACC_TERRAFORM_PATH="$(command -v tofu)" gotestsum --junitfile junit.xml --format testname -- ./... -v -timeout 120m -coverprofile=coverage.out -race -covermode=atomic
 
     - name: Upload coverage reports to Codecov
       uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
@@ -259,6 +274,17 @@ jobs:
         CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
         OPENTOFU_VERSION: ${{ matrix.opentofu }}
       with:
+        env_vars: OPENTOFU_VERSION
+
+    - name: Upload test results to Codecov
+      if: ${{ !cancelled() }}
+      uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
+      env:
+        CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+        OPENTOFU_VERSION: ${{ matrix.opentofu }}
+      with:
+        report_type: test_results
+        files: junit.xml
         env_vars: OPENTOFU_VERSION
 
     - name: Stop the acceptance test stack
