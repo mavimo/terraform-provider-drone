@@ -2,7 +2,6 @@ package drone
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/drone/drone-go/drone"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
@@ -55,7 +54,6 @@ func resourceUser() *schema.Resource {
 		ReadContext:   resourceUserRead,
 		UpdateContext: resourceUserUpdate,
 		DeleteContext: resourceUserDelete,
-		Exists:        resourceUserExists,
 	}
 }
 
@@ -90,7 +88,15 @@ func resourceUserRead(ctx context.Context, data *schema.ResourceData, meta inter
 
 	user, err := client.User(data.Id())
 	if err != nil {
+		if isNotFoundError(err) {
+			data.SetId("")
+			return diag.Diagnostics{}
+		}
 		return diag.Errorf("failed to read Drone user with id: %s", data.Id())
+	}
+	if user == nil || user.Login != data.Id() {
+		data.SetId("")
+		return diag.Diagnostics{}
 	}
 
 	return readUser(data, user, err)
@@ -106,21 +112,6 @@ func resourceUserDelete(ctx context.Context, data *schema.ResourceData, meta int
 	}
 
 	return diag.Diagnostics{}
-}
-
-func resourceUserExists(data *schema.ResourceData, meta interface{}) (bool, error) {
-	client := meta.(drone.Client)
-
-	login := data.Id()
-
-	user, err := client.User(login)
-	if err != nil {
-		return false, fmt.Errorf("failed to read Drone user with id: %s", data.Id())
-	}
-
-	exists := user.Login == login
-
-	return exists, err
 }
 
 func createUser(data *schema.ResourceData) (user *drone.User) {

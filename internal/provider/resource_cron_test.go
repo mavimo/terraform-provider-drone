@@ -48,6 +48,14 @@ func TestAccDroneCronResource(t *testing.T) {
 					resource.TestCheckResourceAttr("drone_cron.cron", "disabled", "false"),
 				),
 			},
+			{
+				Config:             createConfig,
+				ExpectNonEmptyPlan: true,
+				Check: func(s *terraform.State) error {
+					client := testProvider.Meta().(drone.Client)
+					return client.CronDelete(orgName, repoName, cronName)
+				},
+			},
 		},
 	})
 }

@@ -9,11 +9,6 @@ linters:
           - unused
         text: "var (version|commit) is unused"
 
-      # Existing SDK v2 deprecation (Resource.Exists) to be removed in a separate PR
-      - linters:
-          - staticcheck
-        text: "^SA1019:.*Resource\\)\\.Exists is deprecated"
-
       # Existing style findings to be addressed separately
       - path: ^internal/provider/utils/utils\.go$
         linters:

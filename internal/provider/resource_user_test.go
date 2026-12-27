@@ -58,6 +58,14 @@ func TestAccDroneUserResource(t *testing.T) {
 					},
 				),
 			},
+			{
+				Config:             testUserConfig,
+				ExpectNonEmptyPlan: true,
+				Check: func(s *terraform.State) error {
+					client := testProvider.Meta().(drone.Client)
+					return client.UserDelete("octocat")
+				},
+			},
 		},
 	})
 }

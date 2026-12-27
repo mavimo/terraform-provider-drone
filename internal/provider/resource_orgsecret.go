@@ -60,7 +60,6 @@ func resourceOrgSecret() *schema.Resource {
 		ReadContext:   resourceOrgSecretRead,
 		UpdateContext: resourceOrgSecretUpdate,
 		DeleteContext: resourceOrgSecretDelete,
-		Exists:        resourceOrgSecretExists,
 	}
 }
 
@@ -86,7 +85,15 @@ func resourceOrgSecretRead(ctx context.Context, data *schema.ResourceData, meta 
 
 	secret, err := client.OrgSecret(namespace, name)
 	if err != nil {
+		if isNotFoundError(err) {
+			data.SetId("")
+			return diag.Diagnostics{}
+		}
 		return diag.Errorf("failed to read Drone Org Secret: %s/%s", namespace, name)
+	}
+	if secret == nil || secret.Name != name {
+		data.SetId("")
+		return diag.Diagnostics{}
 	}
 
 	return readOrgSecret(data, namespace, secret)
@@ -125,23 +132,6 @@ func resourceOrgSecretDelete(ctx context.Context, data *schema.ResourceData, met
 	}
 
 	return diag.Diagnostics{}
-}
-
-func resourceOrgSecretExists(data *schema.ResourceData, meta interface{}) (bool, error) {
-	client := meta.(drone.Client)
-
-	namespace, name, err := utils.ParseOrgId(data.Id(), "secret_password")
-	if err != nil {
-		return false, err
-	}
-
-	secret, err := client.OrgSecret(namespace, name)
-	if err != nil {
-		return false, fmt.Errorf("failed to read Drone Org Secret: %s/%s", namespace, name)
-	}
-
-	exists := (secret.Name == name) && (err == nil)
-	return exists, err
 }
 
 func createOrgSecret(data *schema.ResourceData) (secret *drone.Secret) {

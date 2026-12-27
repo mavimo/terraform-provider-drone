@@ -50,7 +50,6 @@ func resourceTemplate() *schema.Resource {
 		ReadContext:   resourceTemplateRead,
 		UpdateContext: resourceTemplateUpdate,
 		DeleteContext: resourceTemplateDelete,
-		Exists:        resourceTemplateExists,
 	}
 }
 
@@ -76,7 +75,15 @@ func resourceTemplateRead(ctx context.Context, data *schema.ResourceData, meta i
 
 	template, err := client.Template(namespace, name)
 	if err != nil {
+		if isNotFoundError(err) {
+			data.SetId("")
+			return diag.Diagnostics{}
+		}
 		return diag.Errorf("failed to read Template: %s/%s", namespace, name)
+	}
+	if template == nil || template.Name != name {
+		data.SetId("")
+		return diag.Diagnostics{}
 	}
 
 	return readTemplate(data, namespace, template)
@@ -115,23 +122,6 @@ func resourceTemplateDelete(ctx context.Context, data *schema.ResourceData, meta
 	}
 
 	return diag.Diagnostics{}
-}
-
-func resourceTemplateExists(data *schema.ResourceData, meta interface{}) (bool, error) {
-	client := meta.(drone.Client)
-
-	namespace, name, err := utils.ParseOrgId(data.Id(), "template")
-	if err != nil {
-		return false, err
-	}
-
-	template, err := client.Template(namespace, name)
-	if err != nil {
-		return false, fmt.Errorf("failed to read Drone Template: %s/%s", namespace, name)
-	}
-
-	exists := (template.Name == name) && (err == nil)
-	return exists, err
 }
 
 func createTemplate(data *schema.ResourceData) (secret *drone.Template) {

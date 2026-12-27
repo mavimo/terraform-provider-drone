@@ -72,6 +72,19 @@ func TestAccDroneSecretResource(t *testing.T) {
 					),
 				),
 			},
+			{
+				Config: testSecretConfigBasic(
+					testDroneUser,
+					repoName,
+					"password",
+					"1234567890",
+				),
+				ExpectNonEmptyPlan: true,
+				Check: func(s *terraform.State) error {
+					client := testProvider.Meta().(drone.Client)
+					return client.SecretDelete(testDroneUser, repoName, "password")
+				},
+			},
 		},
 	})
 }
