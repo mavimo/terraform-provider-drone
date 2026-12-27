@@ -3,7 +3,7 @@
 
 # Drone Terraform Provider
 
-A [Terraform](https://www.terraform.io) provider for configuring the [Drone](https://drone.io) continuous delivery platform.
+A [Terraform](https://www.terraform.io) and [OpenTofu](https://opentofu.org) provider for configuring the [Drone](https://drone.io) continuous delivery platform.
 
 > [!NOTE]
 > This is a fork of [KazanExpress/terraform-provider-drone](https://github.com/KazanExpress/terraform-provider-drone/actions) that is a fork of [Lucretius/terraform-provider-drone](https://github.com/Lucretius/terraform-provider-drone/releases/latest) which does not appear to be maintained anymore.
@@ -14,7 +14,7 @@ You can download the plugin from the [Releases](https://github.com/mavimo/terraf
 
 ## Documentation
 
-You can browse documentation on the [Terraform provider registry](https://registry.terraform.io/providers/mavimo/drone/latest/docs).
+You can browse documentation on the [Terraform provider registry](https://registry.terraform.io/providers/mavimo/drone/latest/docs) or the [OpenTofu registry](https://search.opentofu.org/provider/mavimo/drone/latest).
 
 ## Source
 
