@@ -53,6 +53,7 @@ jobs:
 
   generate:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Check out code into the Go module directory
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -80,7 +81,7 @@ jobs:
   # run acceptance tests in a matrix with Terraform core versions
   test:
     name: Matrix Test
-    # needs: build
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -131,10 +132,8 @@ jobs:
 
     - name: Wait for healthy services
       run: |
-        sleep 60
-        # FIXME
-        # curl -s --retry 20 --retry-delay 10 --connect-timeout 5 --max-time 10 --retry-connrefused http://localhost:8000/healthz
-        # curl -s --retry 20 --retry-delay 10 --connect-timeout 5 --max-time 10 --retry-connrefused http://localhost:3000/
+        curl -fsS --retry 20 --retry-delay 5 --connect-timeout 5 --max-time 10 --retry-connrefused http://localhost:8000/healthz
+        curl -fsS --retry 20 --retry-delay 5 --connect-timeout 5 --max-time 10 --retry-connrefused http://localhost:3000/
 
     - name: Import fake data
       run: make load-fixtures
