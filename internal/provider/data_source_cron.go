@@ -86,12 +86,24 @@ func dataSourceReadCron(ctx context.Context, d *schema.ResourceData, m interface
 
 	d.SetId(fmt.Sprintf("%d", cron.ID))
 
-	d.Set("repository", fmt.Sprintf("%s/%s", owner, repo))
-	d.Set("event", cron.Event)
-	d.Set("branch", cron.Branch)
-	d.Set("disabled", cron.Disabled)
-	d.Set("expr", cron.Expr)
-	d.Set("name", cron.Name)
+	if err := d.Set("repository", fmt.Sprintf("%s/%s", owner, repo)); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("event", cron.Event); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("branch", cron.Branch); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("disabled", cron.Disabled); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("expr", cron.Expr); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("name", cron.Name); err != nil {
+		return diag.FromErr(err)
+	}
 
 	return diags
 }

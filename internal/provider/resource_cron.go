@@ -207,11 +207,21 @@ func readCron(data *schema.ResourceData, cron *drone.Cron, namespace string, rep
 
 	data.SetId(fmt.Sprintf("%d", cron.ID))
 
-	data.Set("repository", fmt.Sprintf("%s/%s", namespace, repo))
-	data.Set("branch", cron.Branch)
-	data.Set("disabled", cron.Disabled)
-	data.Set("expr", cron.Expr)
-	data.Set("name", cron.Name)
+	if err := data.Set("repository", fmt.Sprintf("%s/%s", namespace, repo)); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := data.Set("branch", cron.Branch); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := data.Set("disabled", cron.Disabled); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := data.Set("expr", cron.Expr); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := data.Set("name", cron.Name); err != nil {
+		return diag.FromErr(err)
+	}
 
 	return diag.Diagnostics{}
 }
@@ -223,8 +233,12 @@ func resourceCronImport(ctx context.Context, data *schema.ResourceData, meta int
 		return []*schema.ResourceData{}, err
 	}
 
-	data.Set("repository", fmt.Sprintf("%s/%s", user, repo))
-	data.Set("name", name)
+	if err := data.Set("repository", fmt.Sprintf("%s/%s", user, repo)); err != nil {
+		return []*schema.ResourceData{}, err
+	}
+	if err := data.Set("name", name); err != nil {
+		return []*schema.ResourceData{}, err
+	}
 
 	diag := resourceCronRead(ctx, data, meta)
 	if diag.HasError() {

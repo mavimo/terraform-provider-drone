@@ -108,16 +108,36 @@ func dataSourceRepoRead(ctx context.Context, d *schema.ResourceData, m interface
 		return diags
 	}
 
-	d.Set("cancel_pulls", repo.CancelPulls)
-	d.Set("cancel_push", repo.CancelPush)
-	d.Set("cancel_running", repo.CancelRunning)
-	d.Set("configuration", repo.Config)
-	d.Set("ignore_forks", repo.IgnoreForks)
-	d.Set("ignore_pulls", repo.IgnorePulls)
-	d.Set("protected", repo.Protected)
-	d.Set("timeout", repo.Timeout)
-	d.Set("trusted", repo.Trusted)
-	d.Set("visibility", repo.Visibility)
+	if err := d.Set("cancel_pulls", repo.CancelPulls); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("cancel_push", repo.CancelPush); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("cancel_running", repo.CancelRunning); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("configuration", repo.Config); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("ignore_forks", repo.IgnoreForks); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("ignore_pulls", repo.IgnorePulls); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("protected", repo.Protected); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("timeout", repo.Timeout); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("trusted", repo.Trusted); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("visibility", repo.Visibility); err != nil {
+		return diag.FromErr(err)
+	}
 
 	d.SetId(repository)
 

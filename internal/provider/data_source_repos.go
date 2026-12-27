@@ -53,7 +53,9 @@ func dataSourceReposRead(ctx context.Context, d *schema.ResourceData, m interfac
 	}
 
 	sort.Strings(slugs)
-	d.Set("repositories", slugs)
+	if err := d.Set("repositories", slugs); err != nil {
+		return diag.FromErr(err)
+	}
 
 	d.SetId(utils.BuildChecksumID(id))
 

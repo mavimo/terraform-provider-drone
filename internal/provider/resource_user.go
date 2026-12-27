@@ -155,12 +155,22 @@ func readUser(data *schema.ResourceData, user *drone.User, err error) diag.Diagn
 
 	data.SetId(user.Login)
 
-	data.Set("login", user.Login)
-	data.Set("active", user.Active)
-	data.Set("machine", user.Machine)
-	data.Set("admin", user.Admin)
+	if err := data.Set("login", user.Login); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := data.Set("active", user.Active); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := data.Set("machine", user.Machine); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := data.Set("admin", user.Admin); err != nil {
+		return diag.FromErr(err)
+	}
 	if user.Token != "" {
-		data.Set("token", user.Token)
+		if err := data.Set("token", user.Token); err != nil {
+			return diag.FromErr(err)
+		}
 	}
 
 	return diag.Diagnostics{}

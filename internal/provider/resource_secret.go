@@ -79,7 +79,9 @@ func resourceSecretCreate(ctx context.Context, data *schema.ResourceData, meta i
 
 	secret, err := client.SecretCreate(owner, repo, createSecret(data))
 
-	data.Set("value", data.Get("value").(string))
+	if err := data.Set("value", data.Get("value").(string)); err != nil {
+		return diag.FromErr(err)
+	}
 
 	return readSecret(ctx, data, owner, repo, secret, err)
 }
@@ -112,7 +114,9 @@ func resourceSecretUpdate(ctx context.Context, data *schema.ResourceData, meta i
 
 	secret, err := client.SecretUpdate(owner, repo, createSecret(data))
 
-	data.Set("value", data.Get("value").(string))
+	if err := data.Set("value", data.Get("value").(string)); err != nil {
+		return diag.FromErr(err)
+	}
 
 	return readSecret(ctx, data, owner, repo, secret, err)
 }
@@ -172,10 +176,18 @@ func readSecret(ctx context.Context, data *schema.ResourceData, owner, repo stri
 
 	data.SetId(fmt.Sprintf("%s/%s/%s", owner, repo, secret.Name))
 
-	data.Set("repository", fmt.Sprintf("%s/%s", owner, repo))
-	data.Set("name", secret.Name)
-	data.Set("allow_on_pull_request", secret.PullRequest)
-	data.Set("allow_push_on_pull_request", secret.PullRequestPush)
+	if err := data.Set("repository", fmt.Sprintf("%s/%s", owner, repo)); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := data.Set("name", secret.Name); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := data.Set("allow_on_pull_request", secret.PullRequest); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := data.Set("allow_push_on_pull_request", secret.PullRequestPush); err != nil {
+		return diag.FromErr(err)
+	}
 
 	return diag.Diagnostics{}
 }

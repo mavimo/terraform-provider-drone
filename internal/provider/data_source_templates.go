@@ -57,7 +57,9 @@ func dataSourceTemplatesRead(ctx context.Context, d *schema.ResourceData, m inte
 	}
 
 	sort.Strings(names)
-	d.Set("names", names)
+	if err := d.Set("names", names); err != nil {
+		return diag.FromErr(err)
+	}
 
 	d.SetId(utils.BuildChecksumID(id))
 

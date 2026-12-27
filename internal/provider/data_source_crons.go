@@ -71,8 +71,12 @@ func dataSourceCronsRead(ctx context.Context, d *schema.ResourceData, m interfac
 	}
 
 	sort.Strings(slugs)
-	d.Set("names", slugs)
-	d.Set("repository", fmt.Sprintf("%s/%s", owner, repo))
+	if err := d.Set("names", slugs); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("repository", fmt.Sprintf("%s/%s", owner, repo)); err != nil {
+		return diag.FromErr(err)
+	}
 
 	d.SetId(utils.BuildChecksumID(ids))
 

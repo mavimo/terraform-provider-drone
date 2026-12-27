@@ -63,9 +63,7 @@ func resourceTemplateCreate(ctx context.Context, data *schema.ResourceData, meta
 		return diag.FromErr(err)
 	}
 
-	readTemplate(data, namespace, template)
-
-	return diag.Diagnostics{}
+	return readTemplate(data, namespace, template)
 }
 
 func resourceTemplateRead(ctx context.Context, data *schema.ResourceData, meta interface{}) diag.Diagnostics {
@@ -81,8 +79,7 @@ func resourceTemplateRead(ctx context.Context, data *schema.ResourceData, meta i
 		return diag.Errorf("failed to read Template: %s/%s", namespace, name)
 	}
 
-	readTemplate(data, namespace, template)
-	return nil
+	return readTemplate(data, namespace, template)
 }
 
 func resourceTemplateUpdate(ctx context.Context, data *schema.ResourceData, meta interface{}) diag.Diagnostics {
@@ -98,10 +95,10 @@ func resourceTemplateUpdate(ctx context.Context, data *schema.ResourceData, meta
 		return diag.FromErr(err)
 	}
 
-	data.Set("data", data.Get("data").(string))
-	readTemplate(data, namespace, template)
-
-	return diag.Diagnostics{}
+	if err := data.Set("data", data.Get("data").(string)); err != nil {
+		return diag.FromErr(err)
+	}
+	return readTemplate(data, namespace, template)
 }
 
 func resourceTemplateDelete(ctx context.Context, data *schema.ResourceData, meta interface{}) diag.Diagnostics {
@@ -144,10 +141,15 @@ func createTemplate(data *schema.ResourceData) (secret *drone.Template) {
 	}
 }
 
-func readTemplate(data *schema.ResourceData, namespace string, template *drone.Template) {
+func readTemplate(data *schema.ResourceData, namespace string, template *drone.Template) diag.Diagnostics {
 	data.SetId(fmt.Sprintf("%s/%s", namespace, template.Name))
-	data.Set("name", template.Name)
-	data.Set("data", template.Data)
+	if err := data.Set("name", template.Name); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := data.Set("data", template.Data); err != nil {
+		return diag.FromErr(err)
+	}
+	return diag.Diagnostics{}
 }
 
 func resourceTemplateNameValidation(name interface{}, path cty.Path) diag.Diagnostics {
