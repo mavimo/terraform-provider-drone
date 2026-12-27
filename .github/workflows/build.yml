@@ -231,7 +231,8 @@ jobs:
       env:
         TF_ACC: "1"
         TF_ACC_PROVIDER_HOST: registry.opentofu.org
-        TF_ACC_PROVIDER_NAMESPACE: mavimo
+        # Tests omit required_providers, so OpenTofu defaults to the hashicorp namespace.
+        TF_ACC_PROVIDER_NAMESPACE: hashicorp
         DRONE_SERVER: http://localhost:8000/
         DRONE_TOKEN: 5PVYqFHjdYWpzyOk6PVj9OUQULibBJeL
         DRONE_USER: terraform
