@@ -40,6 +40,7 @@ func Provider() *schema.Provider {
 			"token": {
 				Type:        schema.TypeString,
 				Required:    true,
+				Sensitive:   true,
 				Description: "The Drone servers api token, It must be provided, but can also be sourced from the `DRONE_TOKEN` environment variable.",
 				DefaultFunc: schema.EnvDefaultFunc("DRONE_TOKEN", nil),
 			},
@@ -77,7 +78,7 @@ func providerConfigureFunc(ctx context.Context, data *schema.ResourceData) (inte
 	}
 
 	auther := config.Client(
-		context.Background(),
+		ctx,
 		&oauth2.Token{
 			AccessToken: data.Get("token").(string),
 		},
