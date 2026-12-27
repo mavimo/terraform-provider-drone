@@ -47,6 +47,9 @@ jobs:
       run: |
         go mod download
 
+    - name: Vet
+      run: go vet ./...
+
     - name: Build
       run: |
         go build -v .
