@@ -3,8 +3,8 @@ HOSTNAME=github.com
 NAMESPACE=mavimo
 NAME=drone
 BINARY=terraform-provider-${NAME}
-VERSION=0.5.0-dev
-OS_ARCH=darwin_amd64
+VERSION?=0.14.0-dev
+OS_ARCH?=$(shell go env GOOS)_$(shell go env GOARCH)
 
 default: install
 
@@ -27,8 +27,7 @@ install: build
 
 .PHONY: create-env
 create-env:
-	docker compose -f ".github/workflows/acceptance-tests/docker-compose.yaml" down
-	docker volume prune --force
+	docker compose -f ".github/workflows/acceptance-tests/docker-compose.yaml" down -v
 	docker compose -f ".github/workflows/acceptance-tests/docker-compose.yaml" up -d
 
 .PHONY: load-fixtures
@@ -46,7 +45,6 @@ load-fixtures:
 
 .PHONY: test
 test:
-	go test -i $(TEST) || exit 1
 	echo $(TEST) | xargs -t -n4 go test $(TESTARGS) -timeout=30s -parallel=4
 
 .PHONY: testacc
