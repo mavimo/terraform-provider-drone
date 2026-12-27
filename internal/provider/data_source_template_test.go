@@ -30,7 +30,7 @@ func TestAccDroneTemplateDataSource(t *testing.T) {
 
 		resource.Test(t, resource.TestCase{
 			PreCheck:  func() { testAccPreCheck(t) },
-			Providers: testProviders,
+			ProviderFactories: testProviderFactories,
 			Steps: []resource.TestStep{
 				{
 					Config: configResource,
@@ -67,7 +67,7 @@ func TestAccDroneTemplateDataSource(t *testing.T) {
 		`, testOrg, testMissingTemplateName)
 
 		resource.Test(t, resource.TestCase{
-			Providers: testProviders,
+			ProviderFactories: testProviderFactories,
 			Steps: []resource.TestStep{
 				{
 					Config: configData,

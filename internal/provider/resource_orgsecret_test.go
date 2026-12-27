@@ -12,7 +12,7 @@ import (
 func TestAccDroneorgSecretResource(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:     func() { testAccPreCheck(t) },
-		Providers:    testProviders,
+		ProviderFactories: testProviderFactories,
 		CheckDestroy: testOrgSecretDestroy,
 		Steps: []resource.TestStep{
 			{

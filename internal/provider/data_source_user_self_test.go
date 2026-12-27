@@ -16,7 +16,7 @@ func TestAccDroneUserSelfDataSource(t *testing.T) {
 
 		resource.Test(t, resource.TestCase{
 			PreCheck:  func() { testAccPreCheck(t) },
-			Providers: testProviders,
+			ProviderFactories: testProviderFactories,
 			Steps: []resource.TestStep{
 				{
 					Config: configData,
@@ -53,7 +53,7 @@ func TestAccDroneUserSelfDataSource(t *testing.T) {
 			// 		return nil, nil
 			// 	},
 			// },
-			Providers: testProviders,
+			ProviderFactories: testProviderFactories,
 			Steps: []resource.TestStep{
 				{
 					Config:      configData,
