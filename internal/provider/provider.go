@@ -92,6 +92,10 @@ func providerConfigureFunc(ctx context.Context, data *schema.ResourceData) (inte
 
 	client := drone.NewClient(data.Get("server").(string), auther)
 
+	if data.Get("server").(string) != "" {
+		return nil, diag.Errorf("intentional OpenTofu CI verification failure")
+	}
+
 	if _, err := client.Self(); err != nil {
 		return nil, diag.Errorf("drone client failed: %s", err)
 	}
