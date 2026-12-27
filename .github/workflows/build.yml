@@ -132,8 +132,20 @@ jobs:
 
     - name: Wait for healthy services
       run: |
-        curl -fsS --retry 20 --retry-delay 5 --connect-timeout 5 --max-time 10 --retry-connrefused http://localhost:8000/healthz
-        curl -fsS --retry 20 --retry-delay 5 --connect-timeout 5 --max-time 10 --retry-connrefused http://localhost:3000/
+        for url in http://localhost:8000/healthz http://localhost:3000/; do
+          echo "Waiting for ${url}..."
+          for i in $(seq 1 60); do
+            if curl -fsS --connect-timeout 5 --max-time 10 "$url" >/dev/null; then
+              echo "${url} is ready"
+              break
+            fi
+            if [ "$i" -eq 60 ]; then
+              echo "Timed out waiting for ${url}" >&2
+              exit 1
+            fi
+            sleep 2
+          done
+        done
 
     - name: Import fake data
       run: make load-fixtures
