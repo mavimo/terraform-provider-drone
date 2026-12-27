@@ -3,11 +3,11 @@ version: "2"
 linters:
   exclusions:
     rules:
-      # version and commit are injected at build time via -ldflags in .goreleaser.yml
+      # commit is injected at build time via -ldflags in .goreleaser.yml
       - path: ^main\.go$
         linters:
           - unused
-        text: "var (version|commit) is unused"
+        text: "var commit is unused"
 
       # Existing style findings to be addressed separately
       - path: ^internal/provider/utils/utils\.go$

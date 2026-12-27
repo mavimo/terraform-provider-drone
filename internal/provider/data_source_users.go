@@ -2,61 +2,91 @@ package drone
 
 import (
 	"context"
+	"fmt"
 	"sort"
 
 	"github.com/drone/drone-go/drone"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/mavimo/terraform-provider-drone/internal/provider/utils"
 )
 
-func dataSourceUsers() *schema.Resource {
-	return &schema.Resource{
-		Description: "Data source for retrieving all Drone users",
-		ReadContext: dataSourceUsersRead,
-		Schema: map[string]*schema.Schema{
-			"logins": {
-				Type: schema.TypeList,
-				Elem: &schema.Schema{
-					Type: schema.TypeString,
-				},
-				Computed:    true,
-				Description: "List with the login name for all the active users in the Drone instance",
+var (
+	_ datasource.DataSource              = &UsersDataSource{}
+	_ datasource.DataSourceWithConfigure = &UsersDataSource{}
+)
+
+type UsersDataSource struct {
+	client drone.Client
+}
+
+type UsersDataSourceModel struct {
+	ID     types.String `tfsdk:"id"`
+	Logins types.List   `tfsdk:"logins"`
+}
+
+func NewUsersDataSource() datasource.DataSource {
+	return &UsersDataSource{}
+}
+
+func (d *UsersDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_users"
+}
+
+func (d *UsersDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		MarkdownDescription: "Data source for retrieving all Drone users",
+		Attributes: map[string]schema.Attribute{
+			"logins": schema.ListAttribute{
+				ElementType:         types.StringType,
+				Computed:            true,
+				MarkdownDescription: "List with the login name for all the active users in the Drone instance",
+			},
+			"id": schema.StringAttribute{
+				Computed: true,
 			},
 		},
 	}
 }
 
-func dataSourceUsersRead(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
-	client := m.(drone.Client)
-
-	// Warning or errors can be collected in a slice type
-	var diags diag.Diagnostics
-
-	users, err := client.UserList()
-	if err != nil {
-		diags = append(diags, diag.Diagnostic{
-			Severity: diag.Error,
-			Summary:  "Failed to retrieve users",
-			Detail:   err.Error(),
-		})
-
-		return diags
+func (d *UsersDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
+	if req.ProviderData == nil {
+		return
 	}
 
-	id := make([]string, 0)
-	logins := make([]string, 0)
+	client, ok := req.ProviderData.(drone.Client)
+	if !ok {
+		resp.Diagnostics.AddError("Unexpected Data Source Configure Type", fmt.Sprintf("Expected drone.Client, got: %T.", req.ProviderData))
+		return
+	}
 
+	d.client = client
+}
+
+func (d *UsersDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
+	var data UsersDataSourceModel
+
+	users, err := d.client.UserList()
+	if err != nil {
+		resp.Diagnostics.AddError("Failed to retrieve users", err.Error())
+		return
+	}
+
+	logins := make([]string, 0, len(users))
 	for _, user := range users {
-		id = append(id, user.Login)
 		logins = append(logins, user.Login)
 	}
-
 	sort.Strings(logins)
-	if err := d.Set("logins", logins); err != nil {
-		return diag.FromErr(err)
-	}
-	d.SetId(utils.BuildChecksumID(id))
 
-	return diags
+	loginsList, diags := types.ListValueFrom(ctx, types.StringType, logins)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	data.ID = types.StringValue(utils.BuildChecksumID(logins))
+	data.Logins = loginsList
+
+	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }

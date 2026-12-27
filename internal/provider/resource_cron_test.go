@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/drone/drone-go/drone"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/mavimo/terraform-provider-drone/internal/provider/utils"
 )
 
@@ -32,7 +32,7 @@ func TestAccDroneCronResource(t *testing.T) {
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:     func() { testAccPreCheck(t) },
-		ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		CheckDestroy: testCronDestroy,
 		Steps: []resource.TestStep{
 			{
@@ -52,7 +52,7 @@ func TestAccDroneCronResource(t *testing.T) {
 				Config:             createConfig,
 				ExpectNonEmptyPlan: true,
 				Check: func(s *terraform.State) error {
-					client := testProvider.Meta().(drone.Client)
+					client := testAccDroneClient()
 					return client.CronDelete(orgName, repoName, cronName)
 				},
 			},
@@ -61,7 +61,7 @@ func TestAccDroneCronResource(t *testing.T) {
 }
 
 func testCronDestroy(state *terraform.State) error {
-	client := testProvider.Meta().(drone.Client)
+	client := testAccDroneClient()
 
 	for _, resource := range state.RootModule().Resources {
 		if resource.Type != "drone_cron" {

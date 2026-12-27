@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/drone/drone-go/drone"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/mavimo/terraform-provider-drone/internal/provider/utils"
 )
 
@@ -34,7 +34,7 @@ func TestAccDroneSecretResource(t *testing.T) {
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:     func() { testAccPreCheck(t) },
-		ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		CheckDestroy: testSecretDestroy,
 		Steps: []resource.TestStep{
 			{
@@ -81,7 +81,7 @@ func TestAccDroneSecretResource(t *testing.T) {
 				),
 				ExpectNonEmptyPlan: true,
 				Check: func(s *terraform.State) error {
-					client := testProvider.Meta().(drone.Client)
+					client := testAccDroneClient()
 					return client.SecretDelete(testDroneUser, repoName, "password")
 				},
 			},
@@ -90,7 +90,7 @@ func TestAccDroneSecretResource(t *testing.T) {
 }
 
 func testSecretDestroy(state *terraform.State) error {
-	client := testProvider.Meta().(drone.Client)
+	client := testAccDroneClient()
 
 	for _, resource := range state.RootModule().Resources {
 		if resource.Type != "drone_secret" {

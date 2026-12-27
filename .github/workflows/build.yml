@@ -109,12 +109,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # list whatever Terraform versions here you would like to support
+        # list whatever Terraform versions here you would like to support (protocol 6.0 requires 1.0+)
         terraform:
-          - '0.12.*'
-          - '0.13.*'
-          - '0.14.*'
-          - '0.15.*'
           - '1.0.*'
           - '1.1.*'
           - '1.2.*'

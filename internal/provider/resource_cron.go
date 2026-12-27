@@ -3,236 +3,271 @@ package drone
 import (
 	"context"
 	"fmt"
-	"regexp"
 
 	"github.com/drone/drone-go/drone"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/mavimo/terraform-provider-drone/internal/provider/utils"
 )
 
-func resourceCron() *schema.Resource {
-	return &schema.Resource{
-		Description: "Manage a repository cron job.",
-		Schema: map[string]*schema.Schema{
-			"repository": {
-				Type:        schema.TypeString,
-				Required:    true,
-				ForceNew:    true,
-				Description: "Repository name",
-				ValidateFunc: validation.StringMatch(
-					regexp.MustCompile("^[^/ ]+/[^/ ]+$"),
-					"Invalid repository (e.g. octocat/hello-world)",
-				),
+var (
+	_ resource.Resource                = &CronResource{}
+	_ resource.ResourceWithConfigure   = &CronResource{}
+	_ resource.ResourceWithImportState = &CronResource{}
+)
+
+type CronResource struct {
+	client drone.Client
+}
+
+type CronResourceModel struct {
+	ID         types.String `tfsdk:"id"`
+	Repository types.String `tfsdk:"repository"`
+	Disabled   types.Bool   `tfsdk:"disabled"`
+	Event      types.String `tfsdk:"event"`
+	Branch     types.String `tfsdk:"branch"`
+	Name       types.String `tfsdk:"name"`
+	Expr       types.String `tfsdk:"expr"`
+}
+
+func NewCronResource() resource.Resource {
+	return &CronResource{}
+}
+
+func (r *CronResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_cron"
+}
+
+func (r *CronResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		MarkdownDescription: "Manage a repository cron job.",
+		Attributes: map[string]schema.Attribute{
+			"repository": schema.StringAttribute{
+				Required:            true,
+				MarkdownDescription: "Repository name",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
+				Validators: []validator.String{
+					repoSlugValidator(),
+				},
 			},
-			"disabled": {
-				Type:        schema.TypeBool,
-				Optional:    true,
-				Description: "Indicate if the cron should be disabled.",
+			"disabled": schema.BoolAttribute{
+				Optional:            true,
+				Computed:            true,
+				Default:             booldefault.StaticBool(false),
+				MarkdownDescription: "Indicate if the cron should be disabled.",
 			},
-			"event": {
-				Type:        schema.TypeString,
-				Required:    true,
-				Description: "The event for this cron job. Only allowed value is `push`.",
-				ValidateFunc: validation.StringInSlice([]string{
-					drone.EventPush,
-				}, false),
+			"event": schema.StringAttribute{
+				Required:            true,
+				MarkdownDescription: "The event for this cron job. Only allowed value is `push`.",
+				Validators: []validator.String{
+					stringvalidator.OneOf(drone.EventPush),
+				},
 			},
-			"branch": {
-				Type:        schema.TypeString,
-				Optional:    true,
-				Description: "The branch to run this cron job on.",
-				Default:     "master",
+			"branch": schema.StringAttribute{
+				Optional:            true,
+				Computed:            true,
+				Default:             stringdefault.StaticString("master"),
+				MarkdownDescription: "The branch to run this cron job on.",
 			},
-			"name": {
-				Type:        schema.TypeString,
-				Description: "Cron job name",
-				Required:    true,
-				ForceNew:    true,
+			"name": schema.StringAttribute{
+				Required:            true,
+				MarkdownDescription: "Cron job name",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
 			},
-			"expr": {
-				Type:        schema.TypeString,
-				Optional:    true,
-				Description: "The cron interval. Allowed values are `@daily`, `@weekly`, `@monthly`, and `@yearly`.",
-				Default:     "@monthly",
-				ForceNew:    true,
-				ValidateFunc: validation.StringInSlice([]string{
-					"@hourly",
-					"@daily",
-					"@weekly",
-					"@monthly",
-					"@yearly",
-				}, false),
+			"expr": schema.StringAttribute{
+				Optional:            true,
+				Computed:            true,
+				Default:             stringdefault.StaticString("@monthly"),
+				MarkdownDescription: "The cron interval. Allowed values are `@daily`, `@weekly`, `@monthly`, and `@yearly`.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
+				Validators: []validator.String{
+					stringvalidator.OneOf("@hourly", "@daily", "@weekly", "@monthly", "@yearly"),
+				},
 			},
-			"id": {
-				Description: "The string representation of the cron.",
-				Type:        schema.TypeString,
-				Computed:    true,
+			"id": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "The string representation of the cron.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
 			},
 		},
-
-		Importer: &schema.ResourceImporter{
-			StateContext: resourceCronImport,
-		},
-
-		CreateContext: resourceCronCreate,
-		ReadContext:   resourceCronRead,
-		UpdateContext: resourceCronUpdate,
-		DeleteContext: resourceCronDelete,
 	}
 }
 
-func resourceCronCreate(ctx context.Context, data *schema.ResourceData, meta interface{}) diag.Diagnostics {
-	client := meta.(drone.Client)
-
-	owner, repo, err := utils.ParseRepo(data.Get("repository").(string))
-
-	if err != nil {
-		return diag.FromErr(err)
+func (r *CronResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
+	if req.ProviderData == nil {
+		return
 	}
 
-	cron, err := client.CronCreate(owner, repo, createCron(data))
-
-	if err != nil {
-		return diag.FromErr(err)
+	client, ok := req.ProviderData.(drone.Client)
+	if !ok {
+		resp.Diagnostics.AddError("Unexpected Resource Configure Type", fmt.Sprintf("Expected drone.Client, got: %T.", req.ProviderData))
+		return
 	}
 
-	return readCron(data, cron, owner, repo, err)
+	r.client = client
 }
 
-func resourceCronRead(ctx context.Context, data *schema.ResourceData, meta interface{}) diag.Diagnostics {
-	client := meta.(drone.Client)
+func (r *CronResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var data CronResourceModel
 
-	owner, repo, err := utils.ParseRepo(data.Get("repository").(string))
-
-	if err != nil {
-		return diag.FromErr(err)
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
 	}
-	cronName := data.Get("name").(string)
-	cron, err := client.Cron(owner, repo, cronName)
+
+	owner, repo, err := utils.ParseRepo(data.Repository.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Repository", err.Error())
+		return
+	}
+
+	cron, err := r.client.CronCreate(owner, repo, &drone.Cron{
+		Disabled: data.Disabled.ValueBool(),
+		Branch:   data.Branch.ValueString(),
+		Expr:     data.Expr.ValueString(),
+		Event:    data.Event.ValueString(),
+		Name:     data.Name.ValueString(),
+	})
+	if err != nil {
+		resp.Diagnostics.AddError("Failed to Create Drone Cron", err.Error())
+		return
+	}
+
+	setCronState(&data, cron, owner, repo)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+}
+
+func (r *CronResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var data CronResourceModel
+
+	resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	owner, repo, err := utils.ParseRepo(data.Repository.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Repository", err.Error())
+		return
+	}
+
+	cronName := data.Name.ValueString()
+	cron, err := r.client.Cron(owner, repo, cronName)
 	if err != nil {
 		if isNotFoundError(err) {
-			data.SetId("")
-			return diag.Diagnostics{}
+			resp.State.RemoveResource(ctx)
+			return
 		}
-		return diag.Errorf("failed to read Drone Cron: %s/%s/%s", owner, repo, cronName)
+		resp.Diagnostics.AddError(
+			fmt.Sprintf("failed to read Drone Cron: %s/%s/%s", owner, repo, cronName),
+			err.Error(),
+		)
+		return
 	}
 	if cron == nil || cron.Name != cronName {
-		data.SetId("")
-		return diag.Diagnostics{}
+		resp.State.RemoveResource(ctx)
+		return
 	}
 
-	return readCron(data, cron, owner, repo, err)
+	setCronState(&data, cron, owner, repo)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
-func resourceCronUpdate(ctx context.Context, data *schema.ResourceData, meta interface{}) diag.Diagnostics {
-	client := meta.(drone.Client)
+func (r *CronResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var data CronResourceModel
 
-	owner, repo, err := utils.ParseRepo(data.Get("repository").(string))
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 
+	owner, repo, err := utils.ParseRepo(data.Repository.ValueString())
 	if err != nil {
-		return diag.FromErr(err)
-	}
-	cronName := data.Get("name").(string)
-	cron, err := client.CronUpdate(owner, repo, cronName, updateCron(data))
-
-	return readCron(data, cron, owner, repo, err)
-}
-
-func resourceCronDelete(ctx context.Context, data *schema.ResourceData, meta interface{}) diag.Diagnostics {
-	client := meta.(drone.Client)
-
-	owner, repo, err := utils.ParseRepo(data.Get("repository").(string))
-
-	if err != nil {
-		return diag.FromErr(err)
-	}
-	cronName := data.Get("name").(string)
-	err = client.CronDelete(owner, repo, cronName)
-
-	if err != nil {
-		return diag.FromErr(err)
+		resp.Diagnostics.AddError("Invalid Repository", err.Error())
+		return
 	}
 
-	return diag.Diagnostics{}
-}
+	branch := data.Branch.ValueString()
+	disabled := data.Disabled.ValueBool()
+	event := data.Event.ValueString()
+	cronName := data.Name.ValueString()
 
-func createCron(data *schema.ResourceData) (repository *drone.Cron) {
-	branch := data.Get("branch").(string)
-	disabled := data.Get("disabled").(bool)
-	expr := data.Get("expr").(string)
-	name := data.Get("name").(string)
-	event := data.Get("event").(string)
-
-	cron := &drone.Cron{
-		Disabled: disabled,
-		Branch:   branch,
-		Expr:     expr,
-		Event:    event,
-		Name:     name,
-	}
-
-	return cron
-}
-
-func updateCron(data *schema.ResourceData) (repository *drone.CronPatch) {
-	branch := data.Get("branch").(string)
-	disabled := data.Get("disabled").(bool)
-	event := data.Get("event").(string)
-
-	cron := &drone.CronPatch{
+	cron, err := r.client.CronUpdate(owner, repo, cronName, &drone.CronPatch{
 		Disabled: &disabled,
 		Branch:   &branch,
 		Event:    &event,
+	})
+	if err != nil {
+		resp.Diagnostics.AddError("Failed to Update Drone Cron", err.Error())
+		return
 	}
-	return cron
+
+	setCronState(&data, cron, owner, repo)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
-func readCron(data *schema.ResourceData, cron *drone.Cron, namespace string, repo string, err error) diag.Diagnostics {
+func (r *CronResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var data CronResourceModel
+
+	resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	owner, repo, err := utils.ParseRepo(data.Repository.ValueString())
 	if err != nil {
-		return diag.FromErr(err)
+		resp.Diagnostics.AddError("Invalid Repository", err.Error())
+		return
 	}
 
-	data.SetId(fmt.Sprintf("%d", cron.ID))
-
-	if err := data.Set("repository", fmt.Sprintf("%s/%s", namespace, repo)); err != nil {
-		return diag.FromErr(err)
+	if err := r.client.CronDelete(owner, repo, data.Name.ValueString()); err != nil {
+		resp.Diagnostics.AddError("Failed to Delete Drone Cron", err.Error())
+		return
 	}
-	if err := data.Set("branch", cron.Branch); err != nil {
-		return diag.FromErr(err)
-	}
-	if err := data.Set("disabled", cron.Disabled); err != nil {
-		return diag.FromErr(err)
-	}
-	if err := data.Set("expr", cron.Expr); err != nil {
-		return diag.FromErr(err)
-	}
-	if err := data.Set("name", cron.Name); err != nil {
-		return diag.FromErr(err)
-	}
-
-	return diag.Diagnostics{}
 }
 
-func resourceCronImport(ctx context.Context, data *schema.ResourceData, meta interface{}) ([]*schema.ResourceData, error) {
-	user, repo, name, err := utils.ParseId(data.Id(), data.Id())
-
+func (r *CronResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	user, repo, name, err := utils.ParseId(req.ID, req.ID)
 	if err != nil {
-		return []*schema.ResourceData{}, err
+		resp.Diagnostics.AddError("Invalid Import ID", err.Error())
+		return
 	}
 
-	if err := data.Set("repository", fmt.Sprintf("%s/%s", user, repo)); err != nil {
-		return []*schema.ResourceData{}, err
-	}
-	if err := data.Set("name", name); err != nil {
-		return []*schema.ResourceData{}, err
-	}
-
-	diag := resourceCronRead(ctx, data, meta)
-	if diag.HasError() {
-		return []*schema.ResourceData{}, fmt.Errorf("unable to read the specified cron: %s", data.Id())
+	cron, err := r.client.Cron(user, repo, name)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			fmt.Sprintf("unable to read the specified cron: %s", req.ID),
+			err.Error(),
+		)
+		return
 	}
 
-	return []*schema.ResourceData{data}, nil
+	var data CronResourceModel
+	setCronState(&data, cron, user, repo)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+}
+
+func setCronState(data *CronResourceModel, cron *drone.Cron, owner, repo string) {
+	data.ID = types.StringValue(fmt.Sprintf("%d", cron.ID))
+	data.Repository = types.StringValue(fmt.Sprintf("%s/%s", owner, repo))
+	data.Branch = types.StringValue(cron.Branch)
+	data.Disabled = types.BoolValue(cron.Disabled)
+	data.Expr = types.StringValue(cron.Expr)
+	data.Name = types.StringValue(cron.Name)
+	data.Event = types.StringValue(cron.Event)
 }

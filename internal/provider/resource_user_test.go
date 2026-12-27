@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/drone/drone-go/drone"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 var testUserConfig = `
@@ -21,7 +21,7 @@ resource "drone_user" "octocat" {
 func TestAccDroneUserResource(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:     func() { testAccPreCheck(t) },
-		ProviderFactories: testProviderFactories,
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		CheckDestroy: testUserDestroy,
 		Steps: []resource.TestStep{
 			{
@@ -62,7 +62,7 @@ func TestAccDroneUserResource(t *testing.T) {
 				Config:             testUserConfig,
 				ExpectNonEmptyPlan: true,
 				Check: func(s *terraform.State) error {
-					client := testProvider.Meta().(drone.Client)
+					client := testAccDroneClient()
 					return client.UserDelete("octocat")
 				},
 			},
@@ -71,7 +71,7 @@ func TestAccDroneUserResource(t *testing.T) {
 }
 
 func testUserDestroy(state *terraform.State) error {
-	client := testProvider.Meta().(drone.Client)
+	client := testAccDroneClient()
 
 	for _, resource := range state.RootModule().Resources {
 		if resource.Type != "drone_user" {

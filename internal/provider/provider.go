@@ -3,84 +3,108 @@ package drone
 import (
 	"context"
 	"crypto/tls"
-	"fmt"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/drone/drone-go/drone"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/provider"
+	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"golang.org/x/oauth2"
 )
 
-func init() {
-	schema.DescriptionKind = schema.StringMarkdown
+var _ provider.Provider = &DroneProvider{}
 
-	schema.SchemaDescriptionBuilder = func(s *schema.Schema) string {
-		desc := s.Description
-		if s.Default != nil {
-			desc += fmt.Sprintf(" Defaults to `%v`.", s.Default)
+type DroneProvider struct {
+	version string
+}
+
+type DroneProviderModel struct {
+	Server types.String `tfsdk:"server"`
+	Token  types.String `tfsdk:"token"`
+}
+
+func New(version string) func() provider.Provider {
+	return func() provider.Provider {
+		return &DroneProvider{
+			version: version,
 		}
-		if s.Deprecated != "" {
-			desc += " " + s.Deprecated
-		}
-		return strings.TrimSpace(desc)
 	}
 }
 
-func Provider() *schema.Provider {
-	return &schema.Provider{
-		Schema: map[string]*schema.Schema{
-			"server": {
-				Type:        schema.TypeString,
-				Required:    true,
-				Description: "The Drone servers url, It must be provided, but can also be sourced from the `DRONE_SERVER` environment variable.",
-				DefaultFunc: schema.EnvDefaultFunc("DRONE_SERVER", nil),
+func (p *DroneProvider) Metadata(_ context.Context, _ provider.MetadataRequest, resp *provider.MetadataResponse) {
+	resp.TypeName = "drone"
+	resp.Version = p.version
+}
+
+func (p *DroneProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		MarkdownDescription: "The Drone provider provides resources to interact with a Drone instance.",
+		Attributes: map[string]schema.Attribute{
+			"server": schema.StringAttribute{
+				Optional:            true,
+				MarkdownDescription: "The Drone servers url, It must be provided, but can also be sourced from the `DRONE_SERVER` environment variable.",
 			},
-			"token": {
-				Type:        schema.TypeString,
-				Required:    true,
-				Sensitive:   true,
-				Description: "The Drone servers api token, It must be provided, but can also be sourced from the `DRONE_TOKEN` environment variable.",
-				DefaultFunc: schema.EnvDefaultFunc("DRONE_TOKEN", nil),
+			"token": schema.StringAttribute{
+				Optional:            true,
+				Sensitive:           true,
+				MarkdownDescription: "The Drone servers api token, It must be provided, but can also be sourced from the `DRONE_TOKEN` environment variable.",
 			},
 		},
-		ResourcesMap: map[string]*schema.Resource{
-			"drone_repo":      resourceRepo(),
-			"drone_secret":    resourceSecret(),
-			"drone_orgsecret": resourceOrgSecret(),
-			"drone_user":      resourceUser(),
-			"drone_cron":      resourceCron(),
-			"drone_template":  resourceTemplate(),
-		},
-		DataSourcesMap: map[string]*schema.Resource{
-			"drone_cron":      dataSourceCron(),
-			"drone_crons":     dataSourceCrons(),
-			"drone_repo":      dataSourceRepo(),
-			"drone_repos":     dataSourceRepos(),
-			"drone_template":  dataSourceTemplate(),
-			"drone_templates": dataSourceTemplates(),
-			"drone_user":      dataSourceUser(),
-			"drone_users":     dataSourceUsers(),
-			"drone_user_self": dataSourceUserSelf(),
-		},
-		ConfigureContextFunc: providerConfigureFunc,
 	}
 }
 
-func providerConfigureFunc(ctx context.Context, data *schema.ResourceData) (interface{}, diag.Diagnostics) {
+func (p *DroneProvider) Configure(ctx context.Context, req provider.ConfigureRequest, resp *provider.ConfigureResponse) {
+	var data DroneProviderModel
+
+	resp.Diagnostics.Append(req.Config.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	server := os.Getenv("DRONE_SERVER")
+	if !data.Server.IsNull() {
+		server = data.Server.ValueString()
+	}
+
+	token := os.Getenv("DRONE_TOKEN")
+	if !data.Token.IsNull() {
+		token = data.Token.ValueString()
+	}
+
+	if server == "" {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("server"),
+			"Missing Drone Server URL",
+			"The Drone server URL must be provided via the server attribute or the DRONE_SERVER environment variable.",
+		)
+	}
+
+	if token == "" {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("token"),
+			"Missing Drone API Token",
+			"The Drone API token must be provided via the token attribute or the DRONE_TOKEN environment variable.",
+		)
+	}
+
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	config := new(oauth2.Config)
-
-	// certs := syscerts.SystemRootsPool()
 	tlsConfig := &tls.Config{
-		// RootCAs:            certs,
 		InsecureSkipVerify: false,
 	}
 
 	auther := config.Client(
 		ctx,
 		&oauth2.Token{
-			AccessToken: data.Get("token").(string),
+			AccessToken: token,
 		},
 	)
 
@@ -90,13 +114,40 @@ func providerConfigureFunc(ctx context.Context, data *schema.ResourceData) (inte
 		Proxy:           http.ProxyFromEnvironment,
 	}
 
-	client := drone.NewClient(data.Get("server").(string), auther)
+	client := drone.NewClient(server, auther)
 
 	if _, err := client.Self(); err != nil {
-		return nil, diag.Errorf("drone client failed: %s", err)
+		resp.Diagnostics.AddError("Drone Client Failed", err.Error())
+		return
 	}
 
-	return client, diag.Diagnostics{}
+	resp.DataSourceData = client
+	resp.ResourceData = client
+}
+
+func (p *DroneProvider) Resources(_ context.Context) []func() resource.Resource {
+	return []func() resource.Resource{
+		NewRepoResource,
+		NewSecretResource,
+		NewOrgSecretResource,
+		NewUserResource,
+		NewCronResource,
+		NewTemplateResource,
+	}
+}
+
+func (p *DroneProvider) DataSources(_ context.Context) []func() datasource.DataSource {
+	return []func() datasource.DataSource{
+		NewCronDataSource,
+		NewCronsDataSource,
+		NewRepoDataSource,
+		NewReposDataSource,
+		NewTemplateDataSource,
+		NewTemplatesDataSource,
+		NewUserDataSource,
+		NewUsersDataSource,
+		NewUserSelfDataSource,
+	}
 }
 
 func isNotFoundError(err error) bool {

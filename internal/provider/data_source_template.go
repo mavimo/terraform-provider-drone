@@ -5,58 +5,94 @@ import (
 	"fmt"
 
 	"github.com/drone/drone-go/drone"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-func dataSourceTemplate() *schema.Resource {
-	return &schema.Resource{
-		Description: "Data source for retrieving a Drone template",
-		ReadContext: dataSourceTemplateRead,
-		Schema: map[string]*schema.Schema{
-			"name": {
-				Type:        schema.TypeString,
-				Required:    true,
-				Description: "Template name",
+var (
+	_ datasource.DataSource              = &TemplateDataSource{}
+	_ datasource.DataSourceWithConfigure = &TemplateDataSource{}
+)
+
+type TemplateDataSource struct {
+	client drone.Client
+}
+
+type TemplateDataSourceModel struct {
+	ID        types.String `tfsdk:"id"`
+	Name      types.String `tfsdk:"name"`
+	Namespace types.String `tfsdk:"namespace"`
+	Data      types.String `tfsdk:"data"`
+}
+
+func NewTemplateDataSource() datasource.DataSource {
+	return &TemplateDataSource{}
+}
+
+func (d *TemplateDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_template"
+}
+
+func (d *TemplateDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		MarkdownDescription: "Data source for retrieving a Drone template",
+		Attributes: map[string]schema.Attribute{
+			"name": schema.StringAttribute{
+				Required:            true,
+				MarkdownDescription: "Template name",
 			},
-			"namespace": {
-				Type:        schema.TypeString,
-				Required:    true,
-				Description: "Organization name",
+			"namespace": schema.StringAttribute{
+				Required:            true,
+				MarkdownDescription: "Organization name",
 			},
-			"data": {
-				Type:        schema.TypeString,
-				Computed:    true,
-				Description: "Template content",
+			"data": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "Template content",
+			},
+			"id": schema.StringAttribute{
+				Computed: true,
 			},
 		},
 	}
 }
 
-func dataSourceTemplateRead(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
-	client := m.(drone.Client)
+func (d *TemplateDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
+	if req.ProviderData == nil {
+		return
+	}
 
-	// Warning or errors can be collected in a slice type
-	var diags diag.Diagnostics
+	client, ok := req.ProviderData.(drone.Client)
+	if !ok {
+		resp.Diagnostics.AddError("Unexpected Data Source Configure Type", fmt.Sprintf("Expected drone.Client, got: %T.", req.ProviderData))
+		return
+	}
 
-	name := d.Get("name").(string)
-	namespace := d.Get("namespace").(string)
+	d.client = client
+}
 
-	template, err := client.Template(namespace, name)
+func (d *TemplateDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
+	var data TemplateDataSourceModel
+
+	resp.Diagnostics.Append(req.Config.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	name := data.Name.ValueString()
+	namespace := data.Namespace.ValueString()
+
+	template, err := d.client.Template(namespace, name)
 	if err != nil {
-		diags = append(diags, diag.Diagnostic{
-			Severity: diag.Error,
-			Summary:  fmt.Sprintf("Template %s/%s not found", namespace, name),
-			Detail:   err.Error(),
-		})
-
-		return diags
+		resp.Diagnostics.AddError(
+			fmt.Sprintf("Template %s/%s not found", namespace, name),
+			err.Error(),
+		)
+		return
 	}
 
-	if err := d.Set("data", template.Data); err != nil {
-		return diag.FromErr(err)
-	}
-	d.SetId(fmt.Sprintf("%s/%s", namespace, name))
+	data.ID = types.StringValue(fmt.Sprintf("%s/%s", namespace, name))
+	data.Data = types.StringValue(template.Data)
 
-	return diags
+	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
